@@ -1,6 +1,7 @@
 set(SOURCES
     main.cpp
     app/Application.cpp
+    app/AppSettings.cpp
     app/LanguageManager.cpp
     app/MacInstallCheck.cpp
     app/PlatformChrome.cpp
@@ -47,6 +48,7 @@ set(SOURCES
 
 set(HEADERS
     app/Application.h
+    app/AppSettings.h
     app/LanguageManager.h
     app/MacInstallCheck.h
     app/PlatformChrome.h

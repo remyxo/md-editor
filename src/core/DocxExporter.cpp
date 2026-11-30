@@ -1,5 +1,6 @@
 #include "DocxExporter.h"
 #include "ExportCommon.h"
+#include "../app/AppSettings.h"
 #include "MathMlConverter.h"
 #include "miniz/miniz.h"
 
@@ -1971,13 +1972,13 @@ bool DocxExporter::writeDocx(const QString &html, const QString &docDir, const Q
     bool footerEnabled = true;
     QString headerTitle;
     {
-        QSettings settings("md-editor", "md-editor");
-        const int paper = settings.value("export/paperSize", static_cast<int>(QPageSize::A4)).toInt();
-        const int orient = settings.value("export/orientation", static_cast<int>(QPageLayout::Portrait)).toInt();
-        const double mt = settings.value("export/marginTop", 1.8).toDouble();
-        const double mb = settings.value("export/marginBottom", 1.8).toDouble();
-        const double ml = settings.value("export/marginLeft", 1.8).toDouble();
-        const double mr = settings.value("export/marginRight", 1.8).toDouble();
+        auto settings = AppSettings::create();
+        const int paper = settings->value("export/paperSize", static_cast<int>(QPageSize::A4)).toInt();
+        const int orient = settings->value("export/orientation", static_cast<int>(QPageLayout::Portrait)).toInt();
+        const double mt = settings->value("export/marginTop", 1.8).toDouble();
+        const double mb = settings->value("export/marginBottom", 1.8).toDouble();
+        const double ml = settings->value("export/marginLeft", 1.8).toDouble();
+        const double mr = settings->value("export/marginRight", 1.8).toDouble();
         QSizeF ps = QPageSize(static_cast<QPageSize::PageSizeId>(paper)).size(QPageSize::Millimeter);
         const bool landscape = (orient == static_cast<int>(QPageLayout::Landscape));
         const double pageW = landscape ? ps.height() : ps.width();
@@ -1992,8 +1993,8 @@ bool DocxExporter::writeDocx(const QString &html, const QString &docDir, const Q
         const auto mm2twips = [](double mm) { return static_cast<int>(qRound(mm * 56.6929134)); };
         // 单一来源（ExportCommon）：与 TableColumnNormalizer 的 avail 基准同值
         state.contentWidthTwips = ExportCommon::pageContentWidthTwips();
-        headerEnabled = settings.value("export/docxHeaderEnabled", true).toBool();
-        footerEnabled = settings.value("export/docxFooterEnabled", true).toBool();
+        headerEnabled = settings->value("export/docxHeaderEnabled", true).toBool();
+        footerEnabled = settings->value("export/docxFooterEnabled", true).toBool();
         headerTitle = QFileInfo(outputPath).completeBaseName();
         if (headerTitle.isEmpty()) headerEnabled = false;   // 防御：无标题不产页眉部件
         // CT_SectPr schema 要求 headerReference/footerReference（EG_HdrFtrReferences）

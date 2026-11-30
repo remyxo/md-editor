@@ -1,4 +1,5 @@
 #include "SelfTestRunner.h"
+#include "AppSettings.h"
 #include "Application.h"
 #include "ui/MainWindow.h"
 #include "ui/EditorTab.h"
@@ -366,19 +367,19 @@ public:
             { "export/docxFooterEnabled", true },
             { "editor/customCss", QString() },
         };
-        QSettings settings;
+        auto settings = AppSettings::create();
         for (const auto &kv : pinned) {
             const QString key = QString::fromLatin1(kv.first);
-            m_saved.append({ key, settings.value(key) });   // invalid = 原本未写
-            settings.setValue(key, kv.second);
+            m_saved.append({ key, settings->value(key) });   // invalid = 原本未写
+            settings->setValue(key, kv.second);
         }
     }
     ~PinnedExportSettings()
     {
-        QSettings rs;
+        auto rs = AppSettings::create();
         for (const auto &kv : m_saved) {
-            if (kv.second.isValid()) rs.setValue(kv.first, kv.second);
-            else rs.remove(kv.first);
+            if (kv.second.isValid()) rs->setValue(kv.first, kv.second);
+            else rs->remove(kv.first);
         }
     }
 private:

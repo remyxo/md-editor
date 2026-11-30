@@ -92,6 +92,7 @@ JS → C++:  editor.js → QWebChannel → EditorBridge 槽 → 信号 → UI �
 | `src/core/EditorBridge.cpp` | C++/JS 通信核心 |
 | `src/ui/EditorTab.cpp` | QWebEngineView 封装 + 中文右键菜单 |
 | `src/app/ThemeManager.cpp` | QSS 主题加载（light/dark 实际主题） |
+| `src/app/AppSettings.{h,cpp}` | 应用设置统一入口：自定义 QSettings JSON 格式，三平台统一 `md-editor.json`（Linux/macOS `~/.config/md-editor/`，Windows `%APPDATA%/md-editor/`）；单测经 `MD_EDITOR_SETTINGS_PATH` 隔离 |
 | `src/app/SystemThemeWatcher.cpp` | 系统深浅色检测（QStyleHints::colorScheme，Qt 6.5+ 跨平台 API） |
 | `src/app/PlatformChrome.cpp` | 平台外观增强：弹层抛光（半透明+圆角+DropShadow）与 Windows DWM 标题栏/Mica（非 Windows 空实现） |
 | `src/resources/web/editor.js` | TipTap 初始化 + editorApi + 状态同步 |

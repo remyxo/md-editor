@@ -55,8 +55,11 @@ for f in range(1, tabs + 1):
     path = os.path.join(docs, f"doc{f}.md")
     open(path, "w").write("".join(parts)); paths.append(path)
 active = min(2, tabs - 1)   # 第 3 个为活动标签（tab 数不足时取末位）
-with open(os.path.join(os.path.dirname(docs), "home/.config/md-editor/md-editor.conf"), "w") as cf:
-    cf.write("[session]\nopenFiles=" + ", ".join(paths) + f"\nactiveTab={active}\nrestore=true\n")
+# 会话恢复夹具：AppSettings 的 JSON 格式（嵌套对象，session/* 一组）
+import json
+with open(os.path.join(os.path.dirname(docs), "home/.config/md-editor/md-editor.json"), "w") as cf:
+    json.dump({"session": {"openFiles": paths, "activeTab": active, "restore": True}},
+              cf, ensure_ascii=False)
 EOF
 
 # 跑一轮：等 session-restore 日志行（10s 兜底——正常 <2s；未出现视为失败）

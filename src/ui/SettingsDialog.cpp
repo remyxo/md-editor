@@ -1,4 +1,5 @@
 #include "SettingsDialog.h"
+#include "../app/AppSettings.h"
 #include "../core/FileManager.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -278,24 +279,24 @@ void SettingsDialog::retranslateUi()
 
 void SettingsDialog::loadSettings()
 {
-    QSettings settings("md-editor", "md-editor");
+    auto settings = AppSettings::create();
     m_restoreSessionCheck->setChecked(
-        settings.value("session/restore", true).toBool());
+        settings->value("session/restore", true).toBool());
     m_fontCombo->setCurrentText(
-        settings.value("editor/font", "Sans Serif").toString());
-    m_fontSizeSpin->setValue(settings.value("editor/fontSize", 18).toInt());
+        settings->value("editor/font", "Sans Serif").toString());
+    m_fontSizeSpin->setValue(settings->value("editor/fontSize", 18).toInt());
     m_lineNumbersCheck->setChecked(
-        settings.value("editor/lineNumbers", false).toBool());
+        settings->value("editor/lineNumbers", false).toBool());
     m_wordWrapCheck->setChecked(
-        settings.value("editor/wordWrap", true).toBool());
-    m_tabSizeSpin->setValue(settings.value("editor/tabSize", 4).toInt());
-    m_widthSpin->setValue(settings.value("editor/width", 80).toInt());
+        settings->value("editor/wordWrap", true).toBool());
+    m_tabSizeSpin->setValue(settings->value("editor/tabSize", 4).toInt());
+    m_widthSpin->setValue(settings->value("editor/width", 80).toInt());
 
     // 导出
     int paperIdx = m_paperSizeCombo->findData(
-        settings.value("export/paperSize", QPageSize::A4).toInt());
+        settings->value("export/paperSize", QPageSize::A4).toInt());
     if (paperIdx >= 0) m_paperSizeCombo->setCurrentIndex(paperIdx);
-    m_selectedOrientation = settings.value("export/orientation",
+    m_selectedOrientation = settings->value("export/orientation",
         static_cast<int>(QPageLayout::Portrait)).toInt();
     if (m_selectedOrientation == QPageLayout::Landscape) {
         m_landscapeBtn->setChecked(true);
@@ -304,56 +305,56 @@ void SettingsDialog::loadSettings()
         m_portraitBtn->setChecked(true);
         m_landscapeBtn->setChecked(false);
     }
-    m_marginTop->setValue(settings.value("export/marginTop", 1.8).toDouble());
-    m_marginBottom->setValue(settings.value("export/marginBottom", 1.8).toDouble());
-    m_marginLeft->setValue(settings.value("export/marginLeft", 1.8).toDouble());
-    m_marginRight->setValue(settings.value("export/marginRight", 1.8).toDouble());
+    m_marginTop->setValue(settings->value("export/marginTop", 1.8).toDouble());
+    m_marginBottom->setValue(settings->value("export/marginBottom", 1.8).toDouble());
+    m_marginLeft->setValue(settings->value("export/marginLeft", 1.8).toDouble());
+    m_marginRight->setValue(settings->value("export/marginRight", 1.8).toDouble());
     m_pdfHeaderCheck->setChecked(
-        settings.value("export/pdfHeaderEnabled", true).toBool());
+        settings->value("export/pdfHeaderEnabled", true).toBool());
     m_pdfFooterCheck->setChecked(
-        settings.value("export/pdfFooterEnabled", true).toBool());
+        settings->value("export/pdfFooterEnabled", true).toBool());
     m_docxHeaderCheck->setChecked(
-        settings.value("export/docxHeaderEnabled", true).toBool());
+        settings->value("export/docxHeaderEnabled", true).toBool());
     m_docxFooterCheck->setChecked(
-        settings.value("export/docxFooterEnabled", true).toBool());
+        settings->value("export/docxFooterEnabled", true).toBool());
 
     // 显示偏好模式（system 时下拉框选「跟随系统」，而非当前实际主题）
-    QString mode = settings.value("appearance/theme", "light").toString();
+    QString mode = settings->value("appearance/theme", "light").toString();
     m_themeCombo->setCurrentIndex(m_themeCombo->findData(mode));
 
     // 界面语言：预选已存语言，避免英文用户打开设置时误选「简体中文」导致切回中文
-    QString lang = settings.value("appearance/language", "zh_CN").toString();
+    QString lang = settings->value("appearance/language", "zh_CN").toString();
     m_langCombo->setCurrentIndex(m_langCombo->findData(lang));
 
-    m_customCssEdit->setPlainText(settings.value("editor/customCss").toString());
+    m_customCssEdit->setPlainText(settings->value("editor/customCss").toString());
 }
 
 void SettingsDialog::onAccepted()
 {
-    QSettings settings("md-editor", "md-editor");
-    settings.setValue("session/restore", m_restoreSessionCheck->isChecked());
-    settings.setValue("editor/font", m_fontCombo->currentText());
-    settings.setValue("editor/fontSize", m_fontSizeSpin->value());
-    settings.setValue("editor/lineNumbers", m_lineNumbersCheck->isChecked());
-    settings.setValue("editor/wordWrap", m_wordWrapCheck->isChecked());
-    settings.setValue("editor/tabSize", m_tabSizeSpin->value());
-    settings.setValue("editor/width", m_widthSpin->value());
-    settings.setValue("editor/customCss", m_customCssEdit->toPlainText());
-    settings.sync();
+    auto settings = AppSettings::create();
+    settings->setValue("session/restore", m_restoreSessionCheck->isChecked());
+    settings->setValue("editor/font", m_fontCombo->currentText());
+    settings->setValue("editor/fontSize", m_fontSizeSpin->value());
+    settings->setValue("editor/lineNumbers", m_lineNumbersCheck->isChecked());
+    settings->setValue("editor/wordWrap", m_wordWrapCheck->isChecked());
+    settings->setValue("editor/tabSize", m_tabSizeSpin->value());
+    settings->setValue("editor/width", m_widthSpin->value());
+    settings->setValue("editor/customCss", m_customCssEdit->toPlainText());
+    settings->sync();
 
     // 主题走 MainWindow 统一链路（联动编辑区/菜单勾选/持久化），不再直调 themeManager
     emit themeModeChanged(m_themeCombo->currentData().toString());
     // 导出
-    settings.setValue("export/paperSize", m_paperSizeCombo->currentData().toInt());
-    settings.setValue("export/orientation", m_selectedOrientation);
-    settings.setValue("export/marginTop", m_marginTop->value());
-    settings.setValue("export/marginBottom", m_marginBottom->value());
-    settings.setValue("export/marginLeft", m_marginLeft->value());
-    settings.setValue("export/marginRight", m_marginRight->value());
-    settings.setValue("export/pdfHeaderEnabled", m_pdfHeaderCheck->isChecked());
-    settings.setValue("export/pdfFooterEnabled", m_pdfFooterCheck->isChecked());
-    settings.setValue("export/docxHeaderEnabled", m_docxHeaderCheck->isChecked());
-    settings.setValue("export/docxFooterEnabled", m_docxFooterCheck->isChecked());
+    settings->setValue("export/paperSize", m_paperSizeCombo->currentData().toInt());
+    settings->setValue("export/orientation", m_selectedOrientation);
+    settings->setValue("export/marginTop", m_marginTop->value());
+    settings->setValue("export/marginBottom", m_marginBottom->value());
+    settings->setValue("export/marginLeft", m_marginLeft->value());
+    settings->setValue("export/marginRight", m_marginRight->value());
+    settings->setValue("export/pdfHeaderEnabled", m_pdfHeaderCheck->isChecked());
+    settings->setValue("export/pdfFooterEnabled", m_pdfFooterCheck->isChecked());
+    settings->setValue("export/docxHeaderEnabled", m_docxHeaderCheck->isChecked());
+    settings->setValue("export/docxFooterEnabled", m_docxFooterCheck->isChecked());
 
     // 语言走 MainWindow 统一链路（切换 + 持久化），不再直写 QSettings
     emit languageChanged(m_langCombo->currentData().toString());

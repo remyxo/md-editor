@@ -1,25 +1,27 @@
 #include <QtTest>
-#include <QSettings>
 #include <QDir>
+#include <QFile>
+#include "app/AppSettings.h"
 #include "app/LanguageManager.h"
 
 // LanguageManager 单测：状态/持久化/信号/幂等/未知语言忽略。
-// 通过 QSettings 重定向到临时目录，避免污染真实用户配置。
+// 通过 MD_EDITOR_SETTINGS_PATH 把 AppSettings 重定向到临时文件，避免污染
+// 真实用户配置（AppSettings 用显式文件路径构造 QSettings，不受
+// QSettings::setPath 影响，旧的 setPath 重定向法已失效）。
 class TestLanguageManager : public QObject {
     Q_OBJECT
 private slots:
     void initTestCase() {
-        // 重定向 QSettings 到临时目录，避免污染真实用户配置。
-        // 关键：LanguageManager 与本测试都用 QSettings("md-editor", "md-editor") 两参构造，
-        // 该构造固定走 NativeFormat（忽略 setDefaultFormat），因此必须重定向 NativeFormat
-        // 而非 IniFormat——否则单测会把 ~/.config/md-editor/md-editor.conf 的语言写成 en_US。
-        QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, QDir::tempPath());
+        // 重定向到临时目录下独立文件（每次运行清空，避免上轮残留影响断言）
+        m_settingsPath = QDir::tempPath() + QStringLiteral("/md-editor-test-languagemanager.json");
+        QFile::remove(m_settingsPath);
+        qputenv("MD_EDITOR_SETTINGS_PATH", m_settingsPath.toUtf8());
     }
 
     void init() {
-        QSettings s("md-editor", "md-editor");
-        s.remove("appearance/language");
-        s.sync();
+        auto s = AppSettings::create();
+        s->remove("appearance/language");
+        s->sync();
     }
 
     void testAvailableLanguages() {
@@ -39,7 +41,7 @@ private slots:
         QCOMPARE(m.currentLanguage(), QString("en_US"));
         QCOMPARE(spy.count(), 1);
         QCOMPARE(spy.at(0).at(0).toString(), QString("en_US"));
-        QCOMPARE(QSettings("md-editor", "md-editor").value("appearance/language").toString(),
+        QCOMPARE(AppSettings::create()->value("appearance/language").toString(),
                  QString("en_US"));
     }
 
@@ -60,10 +62,13 @@ private slots:
     }
 
     void testRestoreFromSettings() {
-        QSettings("md-editor", "md-editor").setValue("appearance/language", "en_US");
+        AppSettings::create()->setValue("appearance/language", "en_US");
         LanguageManager m;  // 构造时读已存偏好
         QCOMPARE(m.currentLanguage(), QString("en_US"));
     }
+
+private:
+    QString m_settingsPath;
 };
 
 QTEST_MAIN(TestLanguageManager)

@@ -1,6 +1,7 @@
 #include "PdfExporter.h"
 #include "HtmlExporter.h"
 #include "ExportCommon.h"
+#include "../app/AppSettings.h"
 #include "PdfPageGeometry.h"
 #include <QWebEnginePage>
 #include <QWebEngineSettings>
@@ -1243,16 +1244,16 @@ void PdfExporter::exportToPdf(const QString &html, const QString &docDir, const 
                               QPageLayout::Orientation orientation,
                               QPageSize::PageSizeId paperSize)
 {
-    QSettings settings("md-editor", "md-editor");
-    double mt = settings.value("export/marginTop", 1.8).toDouble();
-    double mb = settings.value("export/marginBottom", 1.8).toDouble();
-    double ml = settings.value("export/marginLeft", 1.8).toDouble();
-    double mr = settings.value("export/marginRight", 1.8).toDouble();
-    int orient = settings.value("export/orientation",
+    auto settings = AppSettings::create();
+    double mt = settings->value("export/marginTop", 1.8).toDouble();
+    double mb = settings->value("export/marginBottom", 1.8).toDouble();
+    double ml = settings->value("export/marginLeft", 1.8).toDouble();
+    double mr = settings->value("export/marginRight", 1.8).toDouble();
+    int orient = settings->value("export/orientation",
         static_cast<int>(orientation)).toInt();
-    int paper = settings.value("export/paperSize",
+    int paper = settings->value("export/paperSize",
         static_cast<int>(paperSize)).toInt();
-    QString customCss = settings.value("editor/customCss").toString();
+    QString customCss = settings->value("editor/customCss").toString();
 
     // 页眉页脚规格（任一启用激活 paged.js 分页；标题取导出文件名基名——
     // 用户在保存框确认的名字，可预期，不猜文档首个 H1）
@@ -1260,8 +1261,8 @@ void PdfExporter::exportToPdf(const QString &html, const QString &docDir, const 
     spec.paper = static_cast<QPageSize::PageSizeId>(paper);
     spec.orientation = static_cast<QPageLayout::Orientation>(orient);
     spec.marginsMm = QMarginsF(ml * 10, mt * 10, mr * 10, mb * 10);   // 左上右下 mm
-    spec.headerEnabled = settings.value("export/pdfHeaderEnabled", true).toBool();
-    spec.footerEnabled = settings.value("export/pdfFooterEnabled", true).toBool();
+    spec.headerEnabled = settings->value("export/pdfHeaderEnabled", true).toBool();
+    spec.footerEnabled = settings->value("export/pdfFooterEnabled", true).toBool();
     spec.headerTitle = QFileInfo(outputPath).completeBaseName();
 
     // 读取 KaTeX CSS 并内联（字体 url() 通过 qrc: baseUrl 解析）

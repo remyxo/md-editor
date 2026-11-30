@@ -1,5 +1,6 @@
 #include "HtmlExporter.h"
 #include "ExportCommon.h"
+#include "../app/AppSettings.h"
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -357,8 +358,8 @@ void HtmlExporter::exportToHtml(const QString &html, const QString &docDir,
 
     // 自定义 CSS（覆盖默认）。剥 </style> 序列：本地设置携带它会把 <style> 块
     // 提前终结并向产物注入任意标记（自注入面）
-    QSettings settings("md-editor", "md-editor");
-    QString customCss = settings.value("editor/customCss").toString();
+    auto settings = AppSettings::create();
+    QString customCss = settings->value("editor/customCss").toString();
     customCss = ExportCommon::stripStyleClose(customCss);
 
     QString full = QStringLiteral(

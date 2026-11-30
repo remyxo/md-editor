@@ -25,6 +25,7 @@
 #include "../core/ExportCommon.h"
 #include "../core/TableColumnNormalizer.h"
 #include "../app/Application.h"
+#include "../app/AppSettings.h"
 #include "../app/PlatformChrome.h"
 #include "../app/ThemeManager.h"
 #include "../app/SystemThemeWatcher.h"
@@ -40,7 +41,6 @@
 #include <QJsonObject>
 #include <QWebEnginePage>
 #include <QTextStream>
-#include <QSettings>
 #include <QDebug>
 #include <QShortcut>
 #include <QDragEnterEvent>
@@ -58,16 +58,16 @@
 // runJavaScript 与 4N 次 QSettings 构造解析；全局设置变更仍走完整 apply*
 static void applyEditorConfigTo(EditorTab *tab)
 {
-    QSettings settings("md-editor", "md-editor");
-    tab->setEditorFont(settings.value("editor/font", "Sans Serif").toString(),
-                       settings.value("editor/fontSize", 18).toInt());
-    tab->setEditorWidth(settings.value("editor/width", 80).toInt());
+    auto settings = AppSettings::create();
+    tab->setEditorFont(settings->value("editor/font", "Sans Serif").toString(),
+                       settings->value("editor/fontSize", 18).toInt());
+    tab->setEditorWidth(settings->value("editor/width", 80).toInt());
     QJsonObject s;
-    s["lineNumbers"] = settings.value("editor/lineNumbers", false).toBool();
-    s["wordWrap"] = settings.value("editor/wordWrap", true).toBool();
-    s["tabSize"] = settings.value("editor/tabSize", 4).toInt();
+    s["lineNumbers"] = settings->value("editor/lineNumbers", false).toBool();
+    s["wordWrap"] = settings->value("editor/wordWrap", true).toBool();
+    s["tabSize"] = settings->value("editor/tabSize", 4).toInt();
     tab->setEditorSettings(s);
-    tab->applyCustomCss(settings.value("editor/customCss").toString());
+    tab->applyCustomCss(settings->value("editor/customCss").toString());
 }
 
 MainWindow::MainWindow(const QString &initialFile, QWidget *parent)
@@ -81,10 +81,10 @@ MainWindow::MainWindow(const QString &initialFile, QWidget *parent)
     // 恢复侧边栏面板可见性（首次启动默认只显示大纲；两面板状态跨会话记忆）。
     // 此时信号 lambda 已连接：applyInitialPanes 发的信号会同步菜单勾选并幂等写回。
     {
-        QSettings settings("md-editor", "md-editor");
+        auto settings = AppSettings::create();
         m_sideBar->applyInitialPanes(
-            settings.value("sidebar/fileTreeVisible", false).toBool(),
-            settings.value("sidebar/outlineVisible", true).toBool());
+            settings->value("sidebar/fileTreeVisible", false).toBool(),
+            settings->value("sidebar/outlineVisible", true).toBool());
     }
 
     // 命令行传入文件路径（文件管理器双击打开）时优先打开该文件；
@@ -184,8 +184,8 @@ void MainWindow::setupUi()
     PlatformChrome::install();
 
     // 恢复主题偏好模式（system/light/dark，缺省 light）
-    QSettings settings("md-editor", "md-editor");
-    QString savedMode = settings.value("appearance/theme", "light").toString();
+    auto settings = AppSettings::create();
+    QString savedMode = settings->value("appearance/theme", "light").toString();
     onThemeSwitch(savedMode);
 }
 
@@ -221,14 +221,14 @@ void MainWindow::connectSignals()
     connect(m_sideBar, &SideBar::fileTreeVisibleChanged, this, [this](bool visible) {
         QAction *act = m_menuBar->findChild<QAction *>(QStringLiteral("fileTreeAction"));
         if (act) act->setChecked(visible);
-        QSettings settings("md-editor", "md-editor");   // 三条路径（菜单/标题栏/Ctrl+B）全汇聚于此
-        settings.setValue("sidebar/fileTreeVisible", visible);
+        auto settings = AppSettings::create();   // 三条路径（菜单/标题栏/Ctrl+B）全汇聚于此
+        settings->setValue("sidebar/fileTreeVisible", visible);
     });
     connect(m_sideBar, &SideBar::outlineVisibleChanged, this, [this](bool visible) {
         QAction *act = m_menuBar->findChild<QAction *>(QStringLiteral("outlineAction"));
         if (act) act->setChecked(visible);
-        QSettings settings("md-editor", "md-editor");
-        settings.setValue("sidebar/outlineVisible", visible);
+        auto settings = AppSettings::create();
+        settings->setValue("sidebar/outlineVisible", visible);
     });
 
     // Ctrl+B 整体收/展：可见→记住组合并全收；全收→恢复组合
@@ -1199,9 +1199,9 @@ void MainWindow::onThemeSwitch(const QString &mode)
     Application::instance()->themeManager()->switchTheme(actual);
     m_toolBar->refreshThemeIcons(actual);
     // 保存偏好模式（存的不是实际主题）
-    QSettings settings("md-editor", "md-editor");
-    settings.setValue("appearance/theme", mode);
-    settings.sync();
+    auto settings = AppSettings::create();
+    settings->setValue("appearance/theme", mode);
+    settings->sync();
     for (int i = 0; i < m_tabWidget->count(); ++i) {
         EditorTab *tab = m_tabWidget->tabAt(i);
         if (tab) tab->setEditorTheme(actual);
@@ -1506,9 +1506,9 @@ void MainWindow::onShowMarkdownGuide()
 
 void MainWindow::applyEditorFont()
 {
-    QSettings settings("md-editor", "md-editor");
-    QString family = settings.value("editor/font", "Sans Serif").toString();
-    int size = settings.value("editor/fontSize", 18).toInt();
+    auto settings = AppSettings::create();
+    QString family = settings->value("editor/font", "Sans Serif").toString();
+    int size = settings->value("editor/fontSize", 18).toInt();
     for (int i = 0; i < m_tabWidget->count(); ++i) {
         EditorTab *tab = m_tabWidget->tabAt(i);
         if (tab) tab->setEditorFont(family, size);
@@ -1517,8 +1517,8 @@ void MainWindow::applyEditorFont()
 
 void MainWindow::applyEditorWidth()
 {
-    QSettings settings("md-editor", "md-editor");
-    int percent = settings.value("editor/width", 80).toInt();
+    auto settings = AppSettings::create();
+    int percent = settings->value("editor/width", 80).toInt();
     for (int i = 0; i < m_tabWidget->count(); ++i) {
         EditorTab *tab = m_tabWidget->tabAt(i);
         if (tab) tab->setEditorWidth(percent);
@@ -1529,11 +1529,11 @@ void MainWindow::applyEditorWidth()
 
 void MainWindow::applyEditorSettings()
 {
-    QSettings settings("md-editor", "md-editor");
+    auto settings = AppSettings::create();
     QJsonObject s;
-    s["lineNumbers"] = settings.value("editor/lineNumbers", false).toBool();
-    s["wordWrap"] = settings.value("editor/wordWrap", true).toBool();
-    s["tabSize"] = settings.value("editor/tabSize", 4).toInt();
+    s["lineNumbers"] = settings->value("editor/lineNumbers", false).toBool();
+    s["wordWrap"] = settings->value("editor/wordWrap", true).toBool();
+    s["tabSize"] = settings->value("editor/tabSize", 4).toInt();
     for (int i = 0; i < m_tabWidget->count(); ++i) {
         EditorTab *tab = m_tabWidget->tabAt(i);
         if (tab) tab->setEditorSettings(s);
@@ -1542,8 +1542,8 @@ void MainWindow::applyEditorSettings()
 
 void MainWindow::applyCustomCss()
 {
-    QSettings settings("md-editor", "md-editor");
-    QString css = settings.value("editor/customCss").toString();
+    auto settings = AppSettings::create();
+    QString css = settings->value("editor/customCss").toString();
     for (int i = 0; i < m_tabWidget->count(); ++i) {
         EditorTab *tab = m_tabWidget->tabAt(i);
         if (tab) tab->applyCustomCss(css);
@@ -1669,7 +1669,7 @@ void MainWindow::dropEvent(QDropEvent *event)
 
 void MainWindow::saveSession()
 {
-    QSettings settings("md-editor", "md-editor");
+    auto settings = AppSettings::create();
 
     // 保存打开的文件列表（跳过未命名的空白标签页）
     QStringList openFiles;
@@ -1678,15 +1678,15 @@ void MainWindow::saveSession()
         if (!path.isEmpty())
             openFiles << path;
     }
-    settings.setValue("session/openFiles", openFiles);
+    settings->setValue("session/openFiles", openFiles);
 
     // 保存当前活动标签页
-    settings.setValue("session/activeTab", m_tabWidget->currentIndex());
+    settings->setValue("session/activeTab", m_tabWidget->currentIndex());
 
     // 保存窗口几何信息
-    settings.setValue("session/geometry", saveGeometry());
+    settings->setValue("session/geometry", saveGeometry());
 
-    settings.sync();
+    settings->sync();
 }
 
 void MainWindow::restoreSession()
@@ -1694,13 +1694,13 @@ void MainWindow::restoreSession()
     QElapsedTimer restoreTimer;
     restoreTimer.start();
     int eagerReads = 0;   // 启动期同步读盘次数（活动标签 1 次；惰性标签激活时另计）
-    QSettings settings("md-editor", "md-editor");
+    auto settings = AppSettings::create();
 
     // 仅在设置中启用「启动时恢复上次会话」时恢复
-    if (!settings.value("session/restore", true).toBool())
+    if (!settings->value("session/restore", true).toBool())
         return;
 
-    const QStringList openFiles = settings.value("session/openFiles").toStringList();
+    const QStringList openFiles = settings->value("session/openFiles").toStringList();
     // 两段式恢复：先筛出存在的文件，再按活动标签位置决定立即/延迟读盘
     QStringList restoreList;
     for (const QString &path : openFiles) {
@@ -1718,7 +1718,7 @@ void MainWindow::restoreSession()
     // 活动标签按路径定位（而非下标）：读失败条目跳过后标签下标会整体前移，
     // 按下标会激活错位的标签页
     const QString activePath = openFiles.value(
-        qBound(0, settings.value("session/activeTab", 0).toInt(),
+        qBound(0, settings->value("session/activeTab", 0).toInt(),
                qMax(openFiles.size() - 1, 0)));
     // 读失败（文件损坏/超 10MB 上限）的条目跳过，不开空标签页——空内容
     // 标签页误保存会清空原文件；启动期错误弹窗静默（避免弹窗轰炸）
@@ -1768,7 +1768,7 @@ void MainWindow::restoreSession()
         p.first->setPendingPath(p.second);
 
     // 恢复窗口几何信息
-    QByteArray geometry = settings.value("session/geometry").toByteArray();
+    QByteArray geometry = settings->value("session/geometry").toByteArray();
     if (!geometry.isEmpty()) {
         restoreGeometry(geometry);
     }

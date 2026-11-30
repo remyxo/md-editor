@@ -8,9 +8,9 @@
 #include <QPageSize>
 #include <QRegularExpression>
 #include <QSet>
-#include <QSettings>
 #include <QMap>
 #include <QXmlStreamReader>
+#include "../src/app/AppSettings.h"
 #include "../src/core/DocxExporter.h"
 #include "../src/core/ExportCommon.h"
 #include "../src/core/MermaidRenderer.h"
@@ -62,10 +62,12 @@ class TestDocxExporter : public QObject {
     }
 
 private slots:
-    // 重定向 QSettings 到临时目录：testLargeImageShrinksToPageWidth 会临时写 export/* 设置，
-    // 若不隔离会污染真实用户配置（同 test_languagemanager，须重定向 NativeFormat）。
+    // 重定向 AppSettings 到临时文件：testLargeImageShrinksToPageWidth 等用例会
+    // 临时写 export/* 设置，若不隔离会污染真实用户配置（同 test_languagemanager；
+    // AppSettings 用显式文件路径构造 QSettings，须用环境变量而非 setPath 重定向）。
     void initTestCase() {
-        QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, QDir::tempPath());
+        qputenv("MD_EDITOR_SETTINGS_PATH",
+                (QDir::tempPath() + QStringLiteral("/md-editor-test-docxexporter.json")).toUtf8());
     }
 
     void testBasicInlineFormatting() {
@@ -90,12 +92,12 @@ private slots:
 
     // 双开：两部件齐全 + sectPr 引用先于 pgSz（CT_SectPr schema 顺序）+ rels/Content_Types 接线 + 良构
     void testDocxHeaderFooterBothEnabled() {
-        QSettings s("md-editor", "md-editor");
-        const QVariant oldH = s.value("export/docxHeaderEnabled");
-        const QVariant oldF = s.value("export/docxFooterEnabled");
-        s.setValue("export/docxHeaderEnabled", true);
-        s.setValue("export/docxFooterEnabled", true);
-        s.sync();
+        auto s = AppSettings::create();
+        const QVariant oldH = s->value("export/docxHeaderEnabled");
+        const QVariant oldF = s->value("export/docxFooterEnabled");
+        s->setValue("export/docxHeaderEnabled", true);
+        s->setValue("export/docxFooterEnabled", true);
+        s->sync();
 
         auto parts = exportParts("<p>hello</p>",
             {"word/document.xml", "word/header1.xml", "word/footer1.xml",
@@ -143,18 +145,18 @@ private slots:
         QVERIFY(parts["[Content_Types].xml"].contains(
             "/word/footer1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml\""));
 
-        s.setValue("export/docxHeaderEnabled", oldH);   // null QVariant → 移除键，回落默认
-        s.setValue("export/docxFooterEnabled", oldF);
+        s->setValue("export/docxHeaderEnabled", oldH);   // null QVariant → 移除键，回落默认
+        s->setValue("export/docxFooterEnabled", oldF);
     }
 
     // 只开页眉：footer 部件/引用/字段全无
     void testDocxHeaderOnly() {
-        QSettings s("md-editor", "md-editor");
-        const QVariant oldH = s.value("export/docxHeaderEnabled");
-        const QVariant oldF = s.value("export/docxFooterEnabled");
-        s.setValue("export/docxHeaderEnabled", true);
-        s.setValue("export/docxFooterEnabled", false);
-        s.sync();
+        auto s = AppSettings::create();
+        const QVariant oldH = s->value("export/docxHeaderEnabled");
+        const QVariant oldF = s->value("export/docxFooterEnabled");
+        s->setValue("export/docxHeaderEnabled", true);
+        s->setValue("export/docxFooterEnabled", false);
+        s->sync();
 
         auto parts = exportParts("<p>x</p>",
             {"word/document.xml", "word/header1.xml", "word/footer1.xml"});
@@ -164,18 +166,18 @@ private slots:
         QVERIFY(!parts["word/document.xml"].contains("footerReference"));
         QVERIFY(!parts["word/document.xml"].contains("NUMPAGES"));
 
-        s.setValue("export/docxHeaderEnabled", oldH);
-        s.setValue("export/docxFooterEnabled", oldF);
+        s->setValue("export/docxHeaderEnabled", oldH);
+        s->setValue("export/docxFooterEnabled", oldF);
     }
 
     // 只开页脚：header 部件/引用全无
     void testDocxFooterOnly() {
-        QSettings s("md-editor", "md-editor");
-        const QVariant oldH = s.value("export/docxHeaderEnabled");
-        const QVariant oldF = s.value("export/docxFooterEnabled");
-        s.setValue("export/docxHeaderEnabled", false);
-        s.setValue("export/docxFooterEnabled", true);
-        s.sync();
+        auto s = AppSettings::create();
+        const QVariant oldH = s->value("export/docxHeaderEnabled");
+        const QVariant oldF = s->value("export/docxFooterEnabled");
+        s->setValue("export/docxHeaderEnabled", false);
+        s->setValue("export/docxFooterEnabled", true);
+        s->sync();
 
         auto parts = exportParts("<p>x</p>",
             {"word/document.xml", "word/header1.xml", "word/footer1.xml"});
@@ -184,18 +186,18 @@ private slots:
         QVERIFY(!parts["word/document.xml"].contains("headerReference"));
         QVERIFY(parts["word/document.xml"].contains("r:id=\"rIdFooter1\""));
 
-        s.setValue("export/docxHeaderEnabled", oldH);
-        s.setValue("export/docxFooterEnabled", oldF);
+        s->setValue("export/docxHeaderEnabled", oldH);
+        s->setValue("export/docxFooterEnabled", oldF);
     }
 
     // 全关：零注入，sectPr 直接跟 pgSz（与改造前语义等价，回归锁定）
     void testDocxHeaderFooterAllDisabled() {
-        QSettings s("md-editor", "md-editor");
-        const QVariant oldH = s.value("export/docxHeaderEnabled");
-        const QVariant oldF = s.value("export/docxFooterEnabled");
-        s.setValue("export/docxHeaderEnabled", false);
-        s.setValue("export/docxFooterEnabled", false);
-        s.sync();
+        auto s = AppSettings::create();
+        const QVariant oldH = s->value("export/docxHeaderEnabled");
+        const QVariant oldF = s->value("export/docxFooterEnabled");
+        s->setValue("export/docxHeaderEnabled", false);
+        s->setValue("export/docxFooterEnabled", false);
+        s->sync();
 
         auto parts = exportParts("<p>x</p>",
             {"word/document.xml", "word/header1.xml", "word/footer1.xml",
@@ -206,18 +208,18 @@ private slots:
         QVERIFY(!parts["word/_rels/document.xml.rels"].contains("header1.xml"));
         QVERIFY(!parts["[Content_Types].xml"].contains("header+xml"));
 
-        s.setValue("export/docxHeaderEnabled", oldH);
-        s.setValue("export/docxFooterEnabled", oldF);
+        s->setValue("export/docxHeaderEnabled", oldH);
+        s->setValue("export/docxFooterEnabled", oldF);
     }
 
     // 标题含 XML 特殊字符：页眉文本经 xmlEscape，无注入
     void testDocxHeaderTitleEscaped() {
-        QSettings s("md-editor", "md-editor");
-        const QVariant oldH = s.value("export/docxHeaderEnabled");
-        const QVariant oldF = s.value("export/docxFooterEnabled");
-        s.setValue("export/docxHeaderEnabled", true);
-        s.setValue("export/docxFooterEnabled", false);
-        s.sync();
+        auto s = AppSettings::create();
+        const QVariant oldH = s->value("export/docxHeaderEnabled");
+        const QVariant oldF = s->value("export/docxFooterEnabled");
+        s->setValue("export/docxHeaderEnabled", true);
+        s->setValue("export/docxFooterEnabled", false);
+        s->sync();
 
         auto parts = exportParts("<p>x</p>", {"word/header1.xml"},
                                  QStringLiteral("a&b<c.docx"));
@@ -225,8 +227,8 @@ private slots:
         QVERIFY(hdr.contains("a&amp;b&lt;c"));
         QVERIFY(!hdr.contains("a&b<c"));
 
-        s.setValue("export/docxHeaderEnabled", oldH);
-        s.setValue("export/docxFooterEnabled", oldF);
+        s->setValue("export/docxHeaderEnabled", oldH);
+        s->setValue("export/docxFooterEnabled", oldF);
     }
 
     void testMathMlConverterBasic() {
@@ -627,13 +629,13 @@ private slots:
         // 等比缩放（A4 纵向 1.8cm 边距 ⇒ 内容 174mm = 9865 twips），
         // 比例 100:300 ⇒ 2466 / 7399（末列吸收取整余量）；tblLayout fixed；
         // 逐格 tcW 与所跨列缩放宽一致
-        QSettings s("md-editor", "md-editor");
-        s.setValue("export/paperSize", static_cast<int>(QPageSize::A4));
-        s.setValue("export/orientation", static_cast<int>(QPageLayout::Portrait));
-        s.setValue("export/marginTop", 1.8);
-        s.setValue("export/marginBottom", 1.8);
-        s.setValue("export/marginLeft", 1.8);
-        s.setValue("export/marginRight", 1.8);
+        auto s = AppSettings::create();
+        s->setValue("export/paperSize", static_cast<int>(QPageSize::A4));
+        s->setValue("export/orientation", static_cast<int>(QPageLayout::Portrait));
+        s->setValue("export/marginTop", 1.8);
+        s->setValue("export/marginBottom", 1.8);
+        s->setValue("export/marginLeft", 1.8);
+        s->setValue("export/marginRight", 1.8);
         const QString xml = exportDocumentXml(
             "<table><colgroup><col style=\"width:100px\"><col style=\"width:300px\">"
             "</colgroup><tbody><tr><th>A</th><th>B</th></tr>"
@@ -652,19 +654,19 @@ private slots:
     void testPageContentWidthTwipsMatchesSectPr() {
         // 列宽归一 avail 与 writeDocx 的 tblW/tblGrid 基准同源：A4 竖版 1.8cm
         // 边距 = (210−36)mm×56.6929 = 9865 缇；横版取纸高作宽 = (297−36)mm = 14797。
-        // QSettings 已重定向临时目录（initTestCase）；用毕清理防污染后续用例
-        QSettings settings("md-editor", "md-editor");
-        settings.setValue("export/paperSize", static_cast<int>(QPageSize::A4));
-        settings.setValue("export/orientation", static_cast<int>(QPageLayout::Portrait));
-        settings.setValue("export/marginLeft", 1.8);
-        settings.setValue("export/marginRight", 1.8);
+        // AppSettings 已重定向临时文件（initTestCase）；用毕清理防污染后续用例
+        auto settings = AppSettings::create();
+        settings->setValue("export/paperSize", static_cast<int>(QPageSize::A4));
+        settings->setValue("export/orientation", static_cast<int>(QPageLayout::Portrait));
+        settings->setValue("export/marginLeft", 1.8);
+        settings->setValue("export/marginRight", 1.8);
         QCOMPARE(ExportCommon::pageContentWidthTwips(), 9865);
-        settings.setValue("export/orientation", static_cast<int>(QPageLayout::Landscape));
+        settings->setValue("export/orientation", static_cast<int>(QPageLayout::Landscape));
         QCOMPARE(ExportCommon::pageContentWidthTwips(), 14797);
-        settings.remove("export/paperSize");
-        settings.remove("export/orientation");
-        settings.remove("export/marginLeft");
-        settings.remove("export/marginRight");
+        settings->remove("export/paperSize");
+        settings->remove("export/orientation");
+        settings->remove("export/marginLeft");
+        settings->remove("export/marginRight");
     }
 
     void testTableFixedLayoutWritesExplicitCellMargins() {
@@ -1440,15 +1442,15 @@ private slots:
         QVERIFY(big.save(dir.path() + "/big.png", "PNG"));
 
         // 固定纸张/边距使上限确定；测后恢复原值，避免污染用户设置
-        QSettings s("md-editor", "md-editor");
-        const QVariant oldPaper = s.value("export/paperSize");
-        const QVariant oldOrient = s.value("export/orientation");
-        const QVariant oldMl = s.value("export/marginLeft");
-        const QVariant oldMr = s.value("export/marginRight");
-        s.setValue("export/paperSize", static_cast<int>(QPageSize::A4));
-        s.setValue("export/orientation", static_cast<int>(QPageLayout::Portrait));
-        s.setValue("export/marginLeft", 1.8);
-        s.setValue("export/marginRight", 1.8);
+        auto s = AppSettings::create();
+        const QVariant oldPaper = s->value("export/paperSize");
+        const QVariant oldOrient = s->value("export/orientation");
+        const QVariant oldMl = s->value("export/marginLeft");
+        const QVariant oldMr = s->value("export/marginRight");
+        s->setValue("export/paperSize", static_cast<int>(QPageSize::A4));
+        s->setValue("export/orientation", static_cast<int>(QPageLayout::Portrait));
+        s->setValue("export/marginLeft", 1.8);
+        s->setValue("export/marginRight", 1.8);
 
         QString out = dir.path() + "/o.docx";
         DocxExporter ex;
@@ -1467,10 +1469,10 @@ private slots:
         QVERIFY2(docXml.contains("<w:pgSz w:w=\"11906\" w:h=\"16838\"/>"), qPrintable(docXml));
         QVERIFY2(docXml.contains("w:left=\"1020\""), qPrintable(docXml));
 
-        if (oldPaper.isValid()) s.setValue("export/paperSize", oldPaper); else s.remove("export/paperSize");
-        if (oldOrient.isValid()) s.setValue("export/orientation", oldOrient); else s.remove("export/orientation");
-        if (oldMl.isValid()) s.setValue("export/marginLeft", oldMl); else s.remove("export/marginLeft");
-        if (oldMr.isValid()) s.setValue("export/marginRight", oldMr); else s.remove("export/marginRight");
+        if (oldPaper.isValid()) s->setValue("export/paperSize", oldPaper); else s->remove("export/paperSize");
+        if (oldOrient.isValid()) s->setValue("export/orientation", oldOrient); else s->remove("export/orientation");
+        if (oldMl.isValid()) s->setValue("export/marginLeft", oldMl); else s->remove("export/marginLeft");
+        if (oldMr.isValid()) s->setValue("export/marginRight", oldMr); else s->remove("export/marginRight");
     }
 
 
@@ -1488,15 +1490,15 @@ private slots:
         tall.fill(Qt::blue);
         QVERIFY(tall.save(dir.path() + "/tall.png", "PNG"));
 
-        QSettings s("md-editor", "md-editor");
-        const QVariant oldPaper = s.value("export/paperSize");
-        const QVariant oldOrient = s.value("export/orientation");
-        const QVariant oldMt = s.value("export/marginTop");
-        const QVariant oldMb = s.value("export/marginBottom");
-        s.setValue("export/paperSize", static_cast<int>(QPageSize::A4));
-        s.setValue("export/orientation", static_cast<int>(QPageLayout::Portrait));
-        s.setValue("export/marginTop", 1.8);
-        s.setValue("export/marginBottom", 1.8);
+        auto s = AppSettings::create();
+        const QVariant oldPaper = s->value("export/paperSize");
+        const QVariant oldOrient = s->value("export/orientation");
+        const QVariant oldMt = s->value("export/marginTop");
+        const QVariant oldMb = s->value("export/marginBottom");
+        s->setValue("export/paperSize", static_cast<int>(QPageSize::A4));
+        s->setValue("export/orientation", static_cast<int>(QPageLayout::Portrait));
+        s->setValue("export/marginTop", 1.8);
+        s->setValue("export/marginBottom", 1.8);
 
         QString out = dir.path() + "/o.docx";
         DocxExporter ex;
@@ -1509,10 +1511,10 @@ private slots:
         QVERIFY2(docXml.contains("cy=\"9324000\""), qPrintable(docXml));
         QVERIFY2(docXml.contains("cx=\"932400\""), qPrintable(docXml));
 
-        if (oldPaper.isValid()) s.setValue("export/paperSize", oldPaper); else s.remove("export/paperSize");
-        if (oldOrient.isValid()) s.setValue("export/orientation", oldOrient); else s.remove("export/orientation");
-        if (oldMt.isValid()) s.setValue("export/marginTop", oldMt); else s.remove("export/marginTop");
-        if (oldMb.isValid()) s.setValue("export/marginBottom", oldMb); else s.remove("export/marginBottom");
+        if (oldPaper.isValid()) s->setValue("export/paperSize", oldPaper); else s->remove("export/paperSize");
+        if (oldOrient.isValid()) s->setValue("export/orientation", oldOrient); else s->remove("export/orientation");
+        if (oldMt.isValid()) s->setValue("export/marginTop", oldMt); else s->remove("export/marginTop");
+        if (oldMb.isValid()) s->setValue("export/marginBottom", oldMb); else s->remove("export/marginBottom");
     }
 
     void testSmallTagUsesSmallerFontSize() {

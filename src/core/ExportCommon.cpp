@@ -1,4 +1,5 @@
 #include "ExportCommon.h"
+#include "../app/AppSettings.h"
 
 #include <QDir>
 #include <QFile>
@@ -111,13 +112,13 @@ QString mimeForExt(const QString &ext)
 
 int pageContentWidthTwips()
 {
-    QSettings settings("md-editor", "md-editor");
-    const int paper = settings.value("export/paperSize",
-                                     static_cast<int>(QPageSize::A4)).toInt();
-    const int orient = settings.value("export/orientation",
-                                      static_cast<int>(QPageLayout::Portrait)).toInt();
-    const double ml = settings.value("export/marginLeft", 1.8).toDouble();
-    const double mr = settings.value("export/marginRight", 1.8).toDouble();
+    auto settings = AppSettings::create();
+    const int paper = settings->value("export/paperSize",
+                                      static_cast<int>(QPageSize::A4)).toInt();
+    const int orient = settings->value("export/orientation",
+                                       static_cast<int>(QPageLayout::Portrait)).toInt();
+    const double ml = settings->value("export/marginLeft", 1.8).toDouble();
+    const double mr = settings->value("export/marginRight", 1.8).toDouble();
     const QSizeF ps = QPageSize(static_cast<QPageSize::PageSizeId>(paper))
                           .size(QPageSize::Millimeter);
     const bool landscape = (orient == static_cast<int>(QPageLayout::Landscape));

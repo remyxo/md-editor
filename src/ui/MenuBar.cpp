@@ -1,8 +1,8 @@
 #include "MenuBar.h"
+#include "../app/AppSettings.h"
 #include <QAction>
 #include <QActionGroup>
 #include <QKeySequence>
-#include <QSettings>
 #include <QFileInfo>
 
 MenuBar::MenuBar(QWidget *parent)
@@ -118,8 +118,8 @@ void MenuBar::setupUi()
         return act;
     };
     const QString savedMode = [] {
-        QSettings settings("md-editor", "md-editor");
-        return settings.value("appearance/theme", "light").toString();
+        auto settings = AppSettings::create();
+        return settings->value("appearance/theme", "light").toString();
     }();
     m_themeActs.clear();
     m_themeActs << addThemeAct(tr("跟随系统"), "system", savedMode)
@@ -245,8 +245,8 @@ void MenuBar::retranslateUi()
 
 void MenuBar::addRecentFile(const QString &path)
 {
-    QSettings settings("md-editor", "md-editor");
-    QStringList files = settings.value("recentFiles").toStringList();
+    auto settings = AppSettings::create();
+    QStringList files = settings->value("recentFiles").toStringList();
 
     // 去重：移除已存在的相同路径
     files.removeAll(path);
@@ -255,8 +255,8 @@ void MenuBar::addRecentFile(const QString &path)
     // 最多保留 10 条
     while (files.size() > 10) files.removeLast();
 
-    settings.setValue("recentFiles", files);
-    settings.sync();
+    settings->setValue("recentFiles", files);
+    settings->sync();
 
     updateRecentFilesMenu();
 }
@@ -265,8 +265,8 @@ void MenuBar::updateRecentFilesMenu()
 {
     m_recentFilesMenu->clear();
 
-    QSettings settings("md-editor", "md-editor");
-    QStringList files = settings.value("recentFiles").toStringList();
+    auto settings = AppSettings::create();
+    QStringList files = settings->value("recentFiles").toStringList();
 
     // 剔除已不存在的文件
     QStringList valid;
@@ -288,16 +288,16 @@ void MenuBar::updateRecentFilesMenu()
         m_recentFilesMenu->addSeparator();
         QAction *clearAct = m_recentFilesMenu->addAction(tr("清除最近文件列表"));
         connect(clearAct, &QAction::triggered, this, [this]() {
-            QSettings s("md-editor", "md-editor");
-            s.remove("recentFiles");
-            s.sync();
+            auto s = AppSettings::create();
+            s->remove("recentFiles");
+            s->sync();
             updateRecentFilesMenu();
         });
     }
 
     // 更新已保存的有效路径（剔除失效的）
     if (valid.size() != files.size()) {
-        settings.setValue("recentFiles", valid);
-        settings.sync();
+        settings->setValue("recentFiles", valid);
+        settings->sync();
     }
 }

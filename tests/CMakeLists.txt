@@ -34,7 +34,7 @@ add_test(NAME test_imagemanager COMMAND test_imagemanager)
 
 # HtmlExporter 列宽归一脚本运行时读 qrc（:/web/table-column-layout.js），
 # 须挂 app.qrc 否则 readResource 返回空串（同 test_exportprogress）
-add_executable(test_htmlexporter test_htmlexporter.cpp ../src/core/HtmlExporter.cpp ../src/core/ExportCommon.cpp ../src/resources/app.qrc)
+add_executable(test_htmlexporter test_htmlexporter.cpp ../src/core/HtmlExporter.cpp ../src/core/ExportCommon.cpp ../src/app/AppSettings.cpp ../src/resources/app.qrc)
 target_include_directories(test_htmlexporter PRIVATE ../src)
 # Qt6::Qml 供 QJSEngine 做内联脚本语法检查（列宽归一脚本一处语法错即静默失效）
 # Qt6::Gui：ExportCommon::pageContentWidthTwips 用 QPageSize/QPageLayout（QtGui 类），
@@ -42,7 +42,7 @@ target_include_directories(test_htmlexporter PRIVATE ../src)
 target_link_libraries(test_htmlexporter PRIVATE Qt6::Test Qt6::Gui Qt6::Qml)
 add_test(NAME test_htmlexporter COMMAND test_htmlexporter)
 
-add_executable(test_docxexporter test_docxexporter.cpp ../src/core/DocxExporter.cpp ../src/core/miniz/miniz.c ../src/core/MermaidRenderer.cpp ../src/core/MathMlRenderer.cpp ../src/core/MathMlConverter.cpp ../src/core/ExportCommon.cpp ../src/core/TableColumnNormalizer.cpp ../src/core/HtmlExporter.cpp ../src/resources/app.qrc)
+add_executable(test_docxexporter test_docxexporter.cpp ../src/core/DocxExporter.cpp ../src/core/miniz/miniz.c ../src/core/MermaidRenderer.cpp ../src/core/MathMlRenderer.cpp ../src/core/MathMlConverter.cpp ../src/core/ExportCommon.cpp ../src/core/TableColumnNormalizer.cpp ../src/core/HtmlExporter.cpp ../src/app/AppSettings.cpp ../src/resources/app.qrc)
 target_include_directories(test_docxexporter PRIVATE ../src)
 # DocxExporter.cpp 用到 QImageReader（QtGui），必须链接 Qt6::Gui；
 # MermaidRenderer.cpp/MathMlRenderer.cpp 用 QWebEngine，须链接 WebEngineWidgets。
@@ -52,7 +52,7 @@ target_include_directories(test_docxexporter PRIVATE ../src)
 target_link_libraries(test_docxexporter PRIVATE Qt6::Test Qt6::Gui Qt6::WebEngineWidgets)
 add_test(NAME test_docxexporter COMMAND test_docxexporter)
 
-add_executable(test_pdfexporter test_pdfexporter.cpp ../src/core/PdfExporter.cpp ../src/core/PdfPageGeometry.cpp ../src/core/miniz/miniz.c ../src/core/HtmlExporter.cpp ../src/core/ExportCommon.cpp ../src/resources/app.qrc)
+add_executable(test_pdfexporter test_pdfexporter.cpp ../src/core/PdfExporter.cpp ../src/core/PdfPageGeometry.cpp ../src/core/miniz/miniz.c ../src/core/HtmlExporter.cpp ../src/core/ExportCommon.cpp ../src/app/AppSettings.cpp ../src/resources/app.qrc)
 target_include_directories(test_pdfexporter PRIVATE ../src)
 # PdfExporter.cpp 用到 QWebEngineView/Page/Settings，缺 WebEngineWidgets 会链接失败；
 # 测试只调用静态 buildRenderHtml，从不构造 PdfExporter，不会触发无头渲染
@@ -74,7 +74,7 @@ target_link_libraries(test_systemthemewatcher PRIVATE Qt6::Test Qt6::Gui)
 add_test(NAME test_systemthemewatcher COMMAND test_systemthemewatcher)
 
 add_executable(test_languagemanager test_languagemanager.cpp
-    ../src/app/LanguageManager.cpp)
+    ../src/app/LanguageManager.cpp ../src/app/AppSettings.cpp)
 target_include_directories(test_languagemanager PRIVATE ../src)
 # LanguageManager.cpp 用到 QApplication（QTranslator 装载），必须链接 Qt6::Widgets
 target_link_libraries(test_languagemanager PRIVATE Qt6::Test Qt6::Widgets)
@@ -101,7 +101,7 @@ target_link_libraries(test_collapsiblesection PRIVATE Qt6::Test Qt6::Widgets)
 add_test(NAME test_collapsiblesection COMMAND test_collapsiblesection)
 
 # 菜单契约回归：插入菜单公式改名（行内/块级入口）+ 导出 DOCX/HTML 快捷键
-add_executable(test_menubar test_menubar.cpp ../src/ui/MenuBar.cpp)
+add_executable(test_menubar test_menubar.cpp ../src/ui/MenuBar.cpp ../src/app/AppSettings.cpp)
 target_include_directories(test_menubar PRIVATE ../src)
 target_link_libraries(test_menubar PRIVATE Qt6::Test Qt6::Widgets)
 add_test(NAME test_menubar COMMAND test_menubar)
@@ -121,7 +121,8 @@ add_test(NAME test_roundtrip_matrix COMMAND test_roundtrip_matrix)
 add_executable(test_application test_application.cpp
     ../src/app/Application.cpp ../src/app/ThemeManager.cpp
     ../src/app/PlatformChrome.cpp
-    ../src/app/LanguageManager.cpp ../src/app/SingleInstanceGuard.cpp)
+    ../src/app/LanguageManager.cpp ../src/app/AppSettings.cpp
+    ../src/app/SingleInstanceGuard.cpp)
 target_include_directories(test_application PRIVATE ../src)
 target_link_libraries(test_application PRIVATE Qt6::Test Qt6::Widgets Qt6::Network)
 add_test(NAME test_application COMMAND test_application)
@@ -200,3 +201,10 @@ target_compile_definitions(test_gfm_corpus PRIVATE
 target_include_directories(test_gfm_corpus PRIVATE ../src)
 target_link_libraries(test_gfm_corpus PRIVATE Qt6::Test Qt6::Gui)
 add_test(NAME test_gfm_corpus COMMAND test_gfm_corpus)
+
+# AppSettings：自定义 JSON 格式编解码契约（嵌套结构/全类型往返/损坏容错）
+add_executable(test_appsettings test_appsettings.cpp
+    ../src/app/AppSettings.cpp)
+target_include_directories(test_appsettings PRIVATE ../src)
+target_link_libraries(test_appsettings PRIVATE Qt6::Test Qt6::Gui)
+add_test(NAME test_appsettings COMMAND test_appsettings)
