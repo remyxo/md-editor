@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # git pre-push 钩子：改动含 C++ 时做跨平台编译预检（容器 clang + win10 KVM MSVC）
+# win10 VM 仅存在于 Linux 开发机，macOS 上检查二自动跳过（只跑 clang）
 # 一次性启用：git config core.hooksPath .githooks（本机生效，换机需重跑）
 # 逃生门：git push --no-verify 或 MD_EDITOR_SKIP_PRECHECK=1
 # 自测：MD_EDITOR_PRECHECK_DRY_RUN=1 只打印触发决策，不执行检查
@@ -47,7 +48,11 @@ if git diff --name-only HEAD | grep -Eq "$PATTERN"; then
 fi
 
 if [ "${MD_EDITOR_PRECHECK_DRY_RUN:-0}" = "1" ]; then
-    say "[dry-run] 将执行：verify-clang.sh → build-windows-local.sh --compile-only"
+    if [ "$(uname -s)" = "Darwin" ]; then
+        say "[dry-run] 将执行：verify-clang.sh（macOS 跳过 win10 VM MSVC 检查）"
+    else
+        say "[dry-run] 将执行：verify-clang.sh → build-windows-local.sh --compile-only"
+    fi
     exit 0
 fi
 
@@ -62,15 +67,19 @@ elif [ "$rc" -ne 0 ]; then
     warn "clang 检查环境不可用（exit $rc），跳过该环节"
 fi
 
-# ---- 4. 检查二：win10 KVM MSVC 编译 ----
-say "检查 2/2：Windows MSVC 编译（VM）"
-"$REPO/scripts/build-windows-local.sh" --compile-only
-rc=$?
-if [ "$rc" -eq 75 ]; then
-    warn "Windows VM 环境不可用，跳过该环节"
-elif [ "$rc" -ne 0 ]; then
-    warn "MSVC 编译失败（exit $rc）——推送已阻断（git push --no-verify 可强推）"
-    exit 1
+# ---- 4. 检查二：win10 KVM MSVC 编译（仅 Linux 开发机；macOS 无此 VM，跳过）----
+if [ "$(uname -s)" = "Darwin" ]; then
+    say "检查 2/2：macOS 无 win10 VM 环境，跳过 MSVC 编译验证"
+else
+    say "检查 2/2：Windows MSVC 编译（VM）"
+    "$REPO/scripts/build-windows-local.sh" --compile-only
+    rc=$?
+    if [ "$rc" -eq 75 ]; then
+        warn "Windows VM 环境不可用，跳过该环节"
+    elif [ "$rc" -ne 0 ]; then
+        warn "MSVC 编译失败（exit $rc）——推送已阻断（git push --no-verify 可强推）"
+        exit 1
+    fi
 fi
 
 say "预检通过"
