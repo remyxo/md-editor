@@ -2023,6 +2023,9 @@ window.editorApi = {
     },
 
     _layoutTables: function() {
+        // jsdom 测试环境拆解后，挂起的 300ms 定时器回调仍会触发，此时 window
+        // 全局已被移除，访问即抛 ReferenceError（vitest 计为 unhandled error）
+        if (typeof window === 'undefined') return;
         if (!this.editor || !window.__measureTableColumns || !window.__allocateTableColumns) return;
         var tables = this.editor.view.dom.querySelectorAll('table');
         for (var t = 0; t < tables.length; t++) {
