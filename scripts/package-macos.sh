@@ -25,36 +25,17 @@ if [ -n "$DEVTOOLS_PAK" ]; then
     echo "已删 devtools pak (~${SZ}MB)"
 fi
 
-# 1.5 注入 Markdown 文档类型声明：LSItemContentTypes 指向系统 UTI
-#     net.daringfireball.markdown——「打开方式」推荐列表按 UTI 匹配，只声明扩展名
-#     会被灰掉（v0.16.0 及之前的现象，需切「全部应用」才能选）。Typora/MacDown/
-#     Obsidian 均声明该系统 UTI。CFBundleTypeExtensions 保留作老系统
-#     （macOS 11- 无内建 md UTI）的扩展名兜底。不再注入自定义
-#     UTImportedTypeDeclarations（com.md-editor.markdown 与系统 UTI 争抢同一
-#     扩展名，类型解析与图标绑定不稳定）。
-#     icon 在 Contents/Resources/text-markdown.icns（src/CMakeLists.txt 打包）。
-#     CFBundleTypeRole=Editor + LSHandlerRank=Owner：声明本应用为 md 默认处理者
-#     （最终默认与否仍由用户「打开方式」决定，macOS 按此机制授权）。
+# 1.5 校验 Markdown 文档类型声明：自构建时注入（src/resources/macos/Info.plist.in，
+#     经 src/CMakeLists.txt 的 MACOSX_BUNDLE_INFO_PLIST 生效），此处只做断言防回归。
+#     要点（历史见 docs/superpowers/specs/2026-09-17-macos-markdown-doctype-design.md）：
+#     LSItemContentTypes 必须指向系统 UTI net.daringfireball.markdown——「打开方式」
+#     推荐列表按 UTI 匹配，只声明扩展名会被灰掉（v0.16.0 及之前的现象）。
 PLIST="$APP/Contents/Info.plist"
 PLBUDDY="/usr/libexec/PlistBuddy"
-# 先删后加保证幂等（重复打包不报 key 已存在；Delete UTImportedTypeDeclarations
-# 亦防御旧版产物残留）
-"$PLBUDDY" -c "Delete :CFBundleDocumentTypes" "$PLIST" 2>/dev/null || true
-"$PLBUDDY" -c "Delete :UTImportedTypeDeclarations" "$PLIST" 2>/dev/null || true
-"$PLBUDDY" -c "Add :CFBundleDocumentTypes array" "$PLIST"
-"$PLBUDDY" -c "Add :CFBundleDocumentTypes:0 dict" "$PLIST"
-"$PLBUDDY" -c "Add :CFBundleDocumentTypes:0:CFBundleTypeName string 'Markdown 文档'" "$PLIST"
-"$PLBUDDY" -c "Add :CFBundleDocumentTypes:0:CFBundleTypeRole string Editor" "$PLIST"
-"$PLBUDDY" -c "Add :CFBundleDocumentTypes:0:LSHandlerRank string Owner" "$PLIST"
-"$PLBUDDY" -c "Add :CFBundleDocumentTypes:0:LSItemContentTypes array" "$PLIST"
-"$PLBUDDY" -c "Add :CFBundleDocumentTypes:0:LSItemContentTypes:0 string net.daringfireball.markdown" "$PLIST"
-"$PLBUDDY" -c "Add :CFBundleDocumentTypes:0:CFBundleTypeExtensions array" "$PLIST"
-"$PLBUDDY" -c "Add :CFBundleDocumentTypes:0:CFBundleTypeExtensions:0 string md" "$PLIST"
-"$PLBUDDY" -c "Add :CFBundleDocumentTypes:0:CFBundleTypeExtensions:1 string markdown" "$PLIST"
-"$PLBUDDY" -c "Add :CFBundleDocumentTypes:0:CFBundleTypeIconFile string text-markdown" "$PLIST"
-# 断言注入成功（验 UTI 值而非仅 key 存在——数组为空或拼错也应阻断；管道任一环
-# 非零退出时 pipefail + set -e 阻断打包）
-"$PLBUDDY" -c "Print :CFBundleDocumentTypes:0:LSItemContentTypes" "$PLIST" | grep -q 'net\.daringfireball\.markdown'
+# 验 UTI 值而非仅 key 存在——数组为空或拼错也应阻断；管道任一环
+# 非零退出时 pipefail + set -e 阻断打包
+"$PLBUDDY" -c "Print :CFBundleDocumentTypes:0:LSItemContentTypes" "$PLIST" | grep -q 'net\.daringfireball\.markdown' \
+    || { echo "错误: Info.plist 缺少 Markdown 文档类型声明（应来自构建时模板 src/resources/macos/Info.plist.in）" >&2; exit 1; }
 
 # 2. 重新 ad-hoc 签名（未公证，用户首次需「右键→打开」）
 codesign --force --deep --sign - "$APP" || { echo "错误: 重新签名失败" >&2; exit 1; }

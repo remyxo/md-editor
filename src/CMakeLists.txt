@@ -102,6 +102,10 @@ if(APPLE)
         MACOSX_BUNDLE_GUI_IDENTIFIER "com.md-editor.app"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+        # 自定义 Info.plist 模板（基于 Qt6 默认模板 + CFBundleDocumentTypes）：
+        # 构建时即声明 Markdown 文档类型，开发构建（非 DMG 安装）也能出现在
+        # 「打开方式」列表；package-macos.sh 只做断言不再注入
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/resources/macos/Info.plist.in"
     )
     # 应用图标（.icns 由 CI 的 generate-icons-macos.sh 生成；不存在则用系统默认图标）
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/md-editor.icns")
@@ -114,8 +118,7 @@ if(APPLE)
             "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/md-editor.icns")
     endif()
     # 文档类型图标（.md/.markdown 的 Finder 图标，区别于应用图标；.icns 由 CI 的
-    # generate-icons-macos.sh 生成，Info.plist 的 CFBundleDocumentTypes 由
-    # package-macos.sh 用 PlistBuddy 注入引用）
+    # generate-icons-macos.sh 生成，被 Info.plist.in 的 CFBundleDocumentTypes 引用）
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/text-markdown.icns")
         set_source_files_properties(
             "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/text-markdown.icns"
