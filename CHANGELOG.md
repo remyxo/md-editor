@@ -2,6 +2,51 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/) 规范，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.24.0] — 2026-12-07
+
+界面现代化（Fluent 令牌化 QSS / 弹层圆角阴影 / Windows DWM）+ 配置文件
+三平台统一 JSON + 转换性能三连优化 + 往返保真与查找替换修复批次 +
+macOS 开发体验完善。
+
+### 新增 — 界面现代化
+- Fluent 设计令牌化 QSS：`template.qss` 令牌模板 + light/dark 双令牌表
+  （ThemeManager 展开），弹层真圆角 + 半透明 + DropShadow，Windows DWM
+  标题栏/Mica 效果（PlatformChrome，非 Windows 空实现）
+
+### 新增 — 配置文件统一 JSON
+- 应用设置三平台统一为自定义 JSON 格式 `md-editor.json`（AppSettings
+  统一入口；Linux/macOS `~/.config/md-editor/`，Windows
+  `%APPDATA%/md-editor/`），替代 QSettings 原生格式
+
+### 新增 — macOS 卸载脚本
+- `scripts/uninstall-macos.sh`：注销 Launch Services 注册 → 退出实例 →
+  移入废纸篓，.md 默认打开权自动回退
+
+### 优化 — 转换性能
+- 大表格 toHtml 分块解析：4000 行表格 2.4s → 0.57s
+- 块引用/脚注定义批量转换：4000 块场景提速 8-9 倍
+- 裸 margin-p 引用转换三处正则提升 static：引用文档 fromHtml 耗时减半
+
+### 修复
+- macOS 文档类型声明改为构建时注入（`Info.plist.in` 模板 +
+  `MACOSX_BUNDLE_INFO_PLIST`）：开发构建（非 DMG 安装）即出现在
+  「打开方式」列表；package-macos.sh 注入逻辑改为断言校验
+- 查找/替换两模式语义统一，修复跨内联原子误匹配与替换删内容
+- 段落多位列表标记转义、转义美元公式误判、单行表格丢表
+- 缩进代码块损坏、关窗保存队列挂起、空快照覆盖
+- 往返丢列/代码块合并/占位符死循环，清理转换 O(n²) 热点
+- 关闭确认弹窗剥离标签页脏标记，标题不再显示「● 文件名」
+- PlatformChrome 补 `dwmapi.h` 包含，修复 MSVC 编译失败
+- pre-push 钩子 `$rc` 后接全角括号被 bash 并入变量名，`set -u` 下崩溃
+  （macOS 无 docker 走环境跳过分支时触发）
+
+### 工程
+- pre-push 钩子在 macOS 上跳过 win10 VM MSVC 编译验证（无此 VM 自动跳过）
+- Windows 编译验证机从 win11 切换为 win10；补记 VC++ 运行库自查安装
+  流程与 ImageMagick 假跑坑
+- run-editor.sh 支持 macOS .app 路径并静音 Qt 6.10+ WebEngine 噪音日志
+- 项目指南迁移 AGENTS.md 供跨 AI 工具协作，CLAUDE.md 经 @import 引入
+
 ## [0.23.0] — 2026-10-15
 
 发版审查延后项清单「中优先」四项落地批次（标签页三件套/单实例/PDF 双
