@@ -154,6 +154,12 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     Qt6::Concurrent
     Qt6::Network
 )
+if(APPLE)
+    # 显式链接 Qt6::Svg：让 macdeployqt 把 imageformats/libqsvg 与
+    # iconengines/libqsvgicon 一并打入 DMG（仅经 QtPdf 间接引入时 6.8.2 会漏前者）
+    find_package(Qt6 6.8 REQUIRED COMPONENTS Svg)
+    target_link_libraries(${PROJECT_NAME} PRIVATE Qt6::Svg)
+endif()
 
 # 编译翻译资源并打入 qrc：生成 :/i18n/md-editor_en_US.qm
 qt6_add_translations(${PROJECT_NAME}

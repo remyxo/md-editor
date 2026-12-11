@@ -54,7 +54,7 @@ else
         --sign "$CODESIGN_IDENTITY" "$APP" || { echo "错误: Developer ID 签名失败" >&2; exit 1; }
 fi
 codesign --verify --deep --strict --verbose=2 "$APP" || { echo "错误: 签名校验失败" >&2; exit 1; }
-echo "签名与校验完成（identity=$CODESIGN_IDENTITY）"
+echo "签名与校验完成（identity=${CODESIGN_IDENTITY}）"
 
 # 3. 版本号从 CMakeLists.txt 读取
 VERSION="$(sed -n 's/.*project(md-editor VERSION \([0-9.]*\).*/\1/p' "$PROJECT_DIR/CMakeLists.txt")"

@@ -3,6 +3,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPixmap>
+#include <QIcon>
 #include <QPushButton>
 
 AboutDialog::AboutDialog(QWidget *parent)
@@ -14,9 +15,14 @@ AboutDialog::AboutDialog(QWidget *parent)
     mainLayout->setContentsMargins(0, 16, 20, 16);
     mainLayout->setSpacing(14);
 
-    // 左侧：图标
-    QLabel *iconLabel = new QLabel();
-    iconLabel->setPixmap(QPixmap(":/icons/md-editor.svg").scaled(64, 64, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    // 左侧：图标。用 QIcon::pixmap 而非 QPixmap("*.svg")——后者走 imageformats/libqsvg，
+    // macOS CI 的 Qt 6.8.2 macdeployqt 未部署该插件导致图标空白（QIcon 走 iconengines/
+    // libqsvgicon，DMG 已打包）；按窗口 DPR 取图兼顾 Retina 高分屏清晰度
+    QLabel *iconLabel = new QLabel(this);
+    iconLabel->setObjectName(QStringLiteral("aboutIcon"));
+    const qreal dpr = devicePixelRatioF();
+    const QPixmap pm = QIcon(QStringLiteral(":/icons/md-editor.svg")).pixmap(QSize(64, 64), dpr);
+    iconLabel->setPixmap(pm);
     iconLabel->setFixedSize(64, 64);
     mainLayout->addWidget(iconLabel, 0, Qt::AlignTop);
 

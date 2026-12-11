@@ -2,6 +2,15 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/) 规范，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.24.2] — 2026-12-11
+
+### 修复
+- macOS「关于」对话框左侧应用图标空白：改用 `QIcon::pixmap` 加载（走 DMG 已打包的
+  `libqsvgicon`，并按 Retina DPR 出图），macOS 构建显式链接 `Qt6::Svg` 确保
+  `macdeployqt` 同时部署 `imageformats/libqsvg`
+- 修复 `package-macos.sh` 签名日志中 `$CODESIGN_IDENTITY` 后接全角括号被 bash
+  并入变量名导致 `set -u` 报错、DMG 构建中断的问题；新增 `test_aboutdialog` 回归测试
+
 ## [0.24.1] — 2026-12-11
 
 ### 新增
