@@ -34,7 +34,11 @@ PLIST="$APP/Contents/Info.plist"
 PLBUDDY="/usr/libexec/PlistBuddy"
 # 验 UTI 值而非仅 key 存在——数组为空或拼错也应阻断；管道任一环
 # 非零退出时 pipefail + set -e 阻断打包
-"$PLBUDDY" -c "Print :CFBundleDocumentTypes:0:LSItemContentTypes" "$PLIST" | grep -q 'net\.daringfireball\.markdown' \
+# 先取输出再匹配（保留 PlistBuddy 非零退出码，同时避免 pipefail 下 grep -q
+# 提前关闭管道导致 PlistBuddy SIGPIPE 的竞态，shellcheck SC2337）
+DOC_UTIS="$("$PLBUDDY" -c "Print :CFBundleDocumentTypes:0:LSItemContentTypes" "$PLIST")" \
+    || { echo "错误: 无法读取 Info.plist 的 LSItemContentTypes" >&2; exit 1; }
+grep -q 'net\.daringfireball\.markdown' <<< "$DOC_UTIS" \
     || { echo "错误: Info.plist 缺少 Markdown 文档类型声明（应来自构建时模板 src/resources/macos/Info.plist.in）" >&2; exit 1; }
 plutil -lint "$PLIST"
 

@@ -9,12 +9,13 @@
 1. **所有文档和注释使用中文**，代码标识符（类名、方法名、变量名）使用英文
 2. **版本号全局唯一**：定义在 `CMakeLists.txt` 的 `project(md-editor VERSION x.y.z)`，C++ 侧通过 `MD_EDITOR_VERSION` 宏引用
 3. **提交规范**：`feat:` / `fix:` / `chore:` 前缀，中文描述
-4. **版本推进**：增量较大（新增内容多、代码增删改量大）→ `+0.1.0`；增量较小（主要是 bug 修复、代码量小）→ `+0.0.1`。用户明确指定目标版本时以用户为准。每次推进需同步更新 `CMakeLists.txt` 中 `project(md-editor VERSION x.y.z)`、`CHANGELOG.md`、以及打 tag
+4. **版本推进**：增量较大（新增内容多、代码增删改量大）→ `+0.1.0`；增量较小（主要是 bug 修复、代码量小）→ `+0.0.1`。**AI 工具只建议目标版本，不自动推进版本号**，由用户决定是否推进；用户确认后同步更新 `CMakeLists.txt` 中 `project(md-editor VERSION x.y.z)`、`CHANGELOG.md`、以及打 tag
 5. **编辑区内部存储 HTML**：读文件时 MD→HTML，写文件时 HTML→MD，通过 `MarkdownHandler` 转换
 6. **先讨论设计再编码**：不确定的地方先和用户确认
 7. **往返保真（Round-Trip Fidelity）**：MD→HTML→MD 转换必须保证信息不丢失。详见下方「往返保真规则」
 8. **兼容基准为 Qt 6.10.2（最低运行时 6.8.2）**：CI/发布 DEB 在 `ubuntu-26.04`（Qt 6.10.2）构建，本地开发机为 6.8.x，DEB 运行时依赖 `>= 6.8`（最低 6.8.2，6.4.x 已停止支持）。新增任何依赖 Qt `toMarkdown()`/`setHtml()` 行为的逻辑，必须以**占位符保护实现版本无关转义**，覆盖 6.8.2 → 6.10.2 及未来版本，不得依赖单一版本的转义行为。详见 [`docs/qt-642-escaping-compat.md`](docs/qt-642-escaping-compat.md)
 9. **改资源/源码后必须重新编译**：`src/resources/` 下打进 qrc 的文件（`web/` 的 .js/.css/.md、`themes/` 的 .qss）与任何 C++ 源码，改动后必须 `cmake --build build`——qrc 打包进二进制，不重编译用户跑旧版。告知用户「已修复」前，先确认二进制时间戳新于所有改动源文件
+10. **Shell 变量引用必须加 `{}`**：在 Shell 脚本中引用变量统一写成 `${VAR}`，不要写裸 `$VAR`——当变量后紧跟中文或全角括号（如 `）`、`：`）时，部分 bash 版本/locale 会把多字节字符并入变量名，在 `set -u` 下报 `unbound variable`（v0.24.1 macOS 打包即踩此坑）
 
 ## 架构
 
