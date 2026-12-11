@@ -1297,6 +1297,9 @@ window.editorApi = {
     _srcSearch: null,          // 源码模式搜索状态 {query,caseSensitive,regex,wholeWord,matches,current}
     _srcRectGen: 0,            // 高亮渐进渲染代次（新搜索/停止/重绘时递增，作废旧分片）
     _srcResizeTimer: null,     // 窗口缩放后的防抖重绘定时器（见 _onSrcWinResize）
+    _dragPress: null,          // 最近一次编辑器内左键按下坐标（dragstart 取消后手动拖选取锚用）
+    _dragSelecting: false,     // 手动拖选手势进行中（见 _beginDragSelect）
+    _stopDragSelect: null,     // 手动拖选收尾函数（mousedown 时收掉上一个未完手势，防卡死）
 
     // 源码区随内容撑高：textarea 不再内部滚动（滚动条停在 textarea 右缘、距窗口右缘
     // ~10%），而是撑到内容高度让页面滚动——滚动条贴窗口右缘，与 WYSIWYG 一致。
@@ -1773,6 +1776,40 @@ window.editorApi = {
                 },
                 handleDrop: function(view, event) {
                     return window.editorApi._handleImageClipboard(view, event, true);
+                },
+                handleDOMEvents: {
+                    // 记录左键按下点：dragstart 事件自带坐标是越过拖拽阈值处
+                    //（距真实按下点数像素），手动拖选取锚用 mousedown 坐标更准
+                    mousedown: function(view, event) {
+                        if (event.button === 0) {
+                            window.editorApi._dragPress = { x: event.clientX, y: event.clientY };
+                            // 上一个手势的 mouseup 若被吞（窗口失焦等极端场景），
+                            // 新按下即收尾，避免 _dragSelecting 卡死后再不接管
+                            if (window.editorApi._dragSelecting && window.editorApi._stopDragSelect)
+                                window.editorApi._stopDragSelect();
+                        }
+                        return false;   // 不拦截，ProseMirror 照常处理
+                    },
+                    // 仅取消「按在文本选区上」的拖拽：此场景浏览器原生语义 = 把选中
+                    // 内容「拉」到落点搬移（实测段落、表格单元格均复现，表格内尤甚
+                    // ——内容直接进别的单元格），取消后手动接管为拖选。其余拖拽
+                    //（图片/原子节点换位、外部拖入）不拦截，保持原生。返回 true
+                    // 跳过 ProseMirror 原生 dragstart（不设置 view.dragging）。
+                    dragstart: function(view, event) {
+                        var api = window.editorApi;
+                        if (!api._isTextSelectionDrag(view)) return false;
+                        event.preventDefault();
+                        // 结束 ProseMirror 的 mouseDown 手势跟踪（镜像其原生 dragstart
+                        // 的首行 mouseDown.done()）：不结束的话 updateState 会因
+                        // mouseDown.allowDefault 延迟 selectionToDOM——手动拖选的选区
+                        // 写不进 DOM，原生 caret 反随 mousemove 每步把选区吞成折叠
+                        // 光标（实测选区终值=释放点光标）。内部 API：view.input 见
+                        // vendored prosemirror-view（版本随 tiptap-all.js 锁定），
+                        // 重建 bundle 时需复核此处。
+                        if (view.input.mouseDown) view.input.mouseDown.done();
+                        api._beginDragSelect(view, event);
+                        return true;
+                    }
                 },
                 // 软换行拆段清理：在 <br data-brk> 紧邻处按 Enter 拆段时，brk 节点会
                 // 残留在新段落首/尾（渲染成多余空行，保存往返成双空行）。正确行为是
@@ -2305,6 +2342,65 @@ window.editorApi = {
         if (this.editor) this.editor.commands.setImage({ src: path });
     },
     insertHorizontalRule: function() { if (this.editor) this.editor.commands.setHorizontalRule(); },
+
+    // === 拖拽选区（取消文本选区拖放的手动接管） ===
+
+    // 判定「本次 dragstart 是否为文本选区拖拽」：当前选区为非空文本选区，且
+    // 左键按下点落在选区范围内（与 ProseMirror 原生 dragstart 的载荷判定同构，
+    // 但取 mousedown 坐标而非拖拽阈值坐标——双击选中的单字等极短选区，阈值
+    // 坐标可能已越过选区边界）。仅此场景取消拖放；图片/原子节点拖拽、
+    // CellSelection（原生本就不触发 dragstart）等不受影响。
+    _isTextSelectionDrag: function(view) {
+        var sel = view.state.selection;
+        if (sel.empty || typeof sel.constructor.between !== 'function') return false;
+        var press = this._dragPress;
+        if (!press) return false;
+        var p = view.posAtCoords({ left: press.x, top: press.y });
+        return !!(p && p.pos >= sel.from && p.pos <= sel.to);
+    },
+
+    // dragstart 被 preventDefault 取消后，浏览器不再接管手势（实测 Chromium，
+    // QtWebEngine 同源）：后续 mousemove 不扩展选区，释放时光标直接落在释放
+    // 点。此处手动接管拖选：以左键按下点为锚点，随 mousemove 扩展文本选区
+    //（与 ProseMirror shift 拖选的内部实现同构：posAtCoords → TextSelection
+    // → dispatch，仅派发选区不进撤销历史）。
+    _beginDragSelect: function(view, event) {
+        // Chromium 在一次取消后的持续拖动中会再次派发 dragstart（实测可发多次），
+        // 手势已接管则只重复取消即可
+        if (this._dragSelecting) return;
+        var press = this._dragPress || { x: event.clientX, y: event.clientY };
+        var p = view.posAtCoords({ left: press.x, top: press.y });
+        if (!p) return;
+        var TS = view.state.selection.constructor;
+        // 起点非文本选区（如按下处在高亮的单元格选区/已选中的原子上）不接管：
+        // 只取消拖放，选区交还原有逻辑处理
+        if (typeof TS.between !== 'function') return;
+        var self = this;
+        var anchor = p.pos;
+        var startDoc = view.state.doc;
+        this._dragSelecting = true;
+        function stop() {
+            document.removeEventListener('mousemove', onMove, true);
+            document.removeEventListener('mouseup', onUp, true);
+            self._dragSelecting = false;
+            self._stopDragSelect = null;
+        }
+        this._stopDragSelect = stop;
+        function onMove(e) {
+            if (e.buttons === 0 || view.isDestroyed || !view.state.doc.eq(startDoc)) { stop(); return; }
+            // 表格跨格拖动时 tableEditing 插件会把选区转成 CellSelection——
+            // 让位并停接管，由其扩展单元格选区（与未选中文字的原生跨格拖选
+            // 行为一致）；同格内拖动仍走本处文本选区
+            if (typeof view.state.selection.constructor.between !== 'function') { stop(); return; }
+            var at = view.posAtCoords({ left: e.clientX, top: e.clientY });
+            if (!at) return;   // 拖出编辑器范围：保持最后选区不动
+            view.dispatch(view.state.tr.setSelection(
+                TS.between(view.state.doc.resolve(anchor), view.state.doc.resolve(at.pos))));
+        }
+        function onUp() { stop(); }
+        document.addEventListener('mousemove', onMove, true);
+        document.addEventListener('mouseup', onUp, true);
+    },
 
     // === 图片粘贴/拖拽落盘 ===
     _mimeToExt: function(mime) {
