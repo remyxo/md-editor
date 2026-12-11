@@ -721,6 +721,14 @@ Save?</translation>
         <source>取消</source>
         <translation>Cancel</translation>
     </message>
+    <message>
+        <source>新建标签页 (Ctrl+N)</source>
+        <translation>New Tab (Ctrl+N)</translation>
+    </message>
+    <message>
+        <source>新建标签页</source>
+        <translation>New Tab</translation>
+    </message>
 </context>
 <context>
     <name>ToolBar</name>

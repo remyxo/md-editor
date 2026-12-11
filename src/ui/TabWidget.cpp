@@ -10,6 +10,8 @@
 #include <QShortcut>
 #include <QMenu>
 #include <QMouseEvent>
+#include <QToolButton>
+#include <QTimer>
 
 TabWidget::TabWidget(QWidget *parent)
     : QTabWidget(parent), m_nextTabId(1)
@@ -18,9 +20,25 @@ TabWidget::TabWidget(QWidget *parent)
     setMovable(true);
     setDocumentMode(true);
     tabBar()->setDrawBase(false);
+    // 末标签关闭后无角落控件撑高，QTabBar 高度会塌缩为 0 裁掉内部「+」按钮；
+    // 锁定最小高度与常规标签栏一致（30px），空标签状态下仍可在左端点「+」新建
+    tabBar()->setMinimumHeight(30);
     tabBar()->setStyleSheet("QTabBar { border: none; background: transparent; }"
                             "QTabBar::tab { border: none; }");
     setStyleSheet("QTabWidget::pane { border: none; }");
+    // 「+」新建按钮（同新建菜单 Ctrl+N）：挂在 tabBar 内，紧跟最后一个标签右侧
+    // （Edge/Chrome 风格）。不用占位 dummy tab，避免干扰标签下标/拖拽/批量关闭
+    m_newTabButton = new QToolButton(tabBar());
+    m_newTabButton->setObjectName(QStringLiteral("newTabButton"));
+    m_newTabButton->setAutoRaise(true);
+    m_newTabButton->setCursor(Qt::PointingHandCursor);
+    m_newTabButton->setIconSize(QSize(14, 14));
+    m_newTabButton->setFixedSize(26, 24);
+    refreshThemeIcons(QStringLiteral("light"));
+    retranslateUi();
+    m_newTabButton->show();
+    scheduleNewTabButtonUpdate();
+    connect(m_newTabButton, &QToolButton::clicked, this, &TabWidget::newTabRequested);
     connect(this, &QTabWidget::tabCloseRequested, this, &TabWidget::onTabCloseRequested);
     connect(this, &QTabWidget::currentChanged, this, &TabWidget::onCurrentChanged);
     // 双击标签页关闭（复用 onTabCloseRequested 的脏检查/保存流程）
@@ -309,21 +327,81 @@ void TabWidget::onTabBarContextMenu(const QPoint &pos)
     }
 }
 
-// 标签栏事件过滤：中键按下即关（Firefox 风格；Chromium 为松开触发）。
-// 复用关闭请求的脏检查流程，吞掉事件不落入默认处理
+// 标签栏事件过滤：中键按下即关（Firefox 风格；Chromium 为松开触发），
+// 复用关闭请求的脏检查流程并吞掉事件。同时监听布局/重绘事件驱动「+」定位：
+// 重绘覆盖标签拖拽排序动画与滚动按钮翻页（这些过程不一定逐帧发 LayoutRequest）
 bool TabWidget::eventFilter(QObject *obj, QEvent *ev)
 {
-    if (obj == tabBar() && ev->type() == QEvent::MouseButtonPress) {
-        auto *me = static_cast<QMouseEvent *>(ev);
-        if (me->button() == Qt::MiddleButton) {
-            const int idx = tabBar()->tabAt(me->pos());
-            if (idx >= 0) {
-                onTabCloseRequested(idx);
-                return true;
+    if (obj == tabBar()) {
+        switch (ev->type()) {
+        case QEvent::MouseButtonPress: {
+            auto *me = static_cast<QMouseEvent *>(ev);
+            if (me->button() == Qt::MiddleButton) {
+                const int idx = tabBar()->tabAt(me->pos());
+                if (idx >= 0) {
+                    onTabCloseRequested(idx);
+                    return true;
+                }
             }
+            break;
+        }
+        case QEvent::LayoutRequest:
+        case QEvent::Resize:
+        case QEvent::Show:
+        case QEvent::ChildAdded:
+        case QEvent::ChildRemoved:
+        case QEvent::Paint:
+            scheduleNewTabButtonUpdate();
+            break;
+        default:
+            break;
         }
     }
     return QTabWidget::eventFilter(obj, ev);
+}
+
+void TabWidget::scheduleNewTabButtonUpdate()
+{
+    if (m_newTabPosPending)
+        return;
+    m_newTabPosPending = true;
+    QTimer::singleShot(0, this, [this]() {
+        m_newTabPosPending = false;
+        updateNewTabButtonPosition();
+    });
+}
+
+void TabWidget::updateNewTabButtonPosition()
+{
+    if (!m_newTabButton)
+        return;
+    QTabBar *bar = tabBar();
+    const int btnW = m_newTabButton->width();
+    const int btnH = m_newTabButton->height();
+
+    // 右侧边界：若标签溢出出现滚动按钮（贴右边缘、纵向贯通标签栏的子按钮），
+    // 「+」收在右滚动按钮左侧，避免遮挡；逐标签关闭按钮位于标签内部，不在此列
+    int rightLimit = bar->width() - 4;
+    const auto btns = bar->findChildren<QAbstractButton *>(QString(), Qt::FindDirectChildrenOnly);
+    for (QAbstractButton *b : btns) {
+        if (b != m_newTabButton && b->isVisibleTo(bar)
+            && b->y() == 0 && b->x() > bar->width() / 2) {
+            rightLimit = qMin(rightLimit, b->x() - 2);
+        }
+    }
+
+    int x = 4;
+    int centerY = bar->height() / 2;
+    if (count() > 0) {
+        const QRect r = bar->tabRect(count() - 1);
+        x = r.right() + 5;
+        centerY = r.center().y();
+    }
+    x = qBound(4, x, qMax(4, rightLimit - btnW));
+    const int y = qMax(0, centerY - btnH / 2);
+    if (m_newTabButton->pos() != QPoint(x, y))
+        m_newTabButton->move(x, y);
+    m_newTabButton->raise();
 }
 
 void TabWidget::onCurrentChanged(int index)
@@ -351,9 +429,18 @@ QString TabWidget::generateUntitledName()
     return tr("未命名-%1").arg(m_untitledTabs.size() + 1);
 }
 
+void TabWidget::refreshThemeIcons(const QString &theme)
+{
+    const QString dir = (theme == QLatin1String("dark")) ? QStringLiteral("dark")
+                                                         : QStringLiteral("light");
+    m_newTabButton->setIcon(QIcon(QStringLiteral(":/icons/%1/plus.svg").arg(dir)));
+}
+
 // 语言切换后重命名未命名 tab；保留「● 」脏标记前缀
 void TabWidget::retranslateUi()
 {
+    m_newTabButton->setToolTip(tr("新建标签页 (Ctrl+N)"));
+    m_newTabButton->setAccessibleName(tr("新建标签页"));
     int n = 1;
     for (int i = 0; i < count(); ++i) {
         EditorTab *tab = tabAt(i);

@@ -2,6 +2,20 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/) 规范，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.24.1] — 2026-12-11
+
+### 新增
+- 编辑区标签栏末标签右侧新增「+」新建按钮（Edge/Chrome 风格），点击创建
+  空白标签页，行为与「文件 → 新建」（Ctrl+N / Cmd+N）一致；图标随亮/暗
+  主题切换，悬停提示与无障碍名称随界面语言切换
+
+### 修复
+- macOS 文档关联声明加固：`LSHandlerRank` 由 `Owner` 改为 `Default`，补充
+  `CFBundleDisplayName`；DMG 打包脚本清理包内隔离属性、支持 Developer ID
+  签名/公证（`CODESIGN_IDENTITY` / `NOTARY_PROFILE`）并强制校验签名，避免
+  被其他应用改默认后在「打开方式 → 其他…」中不可见（见
+  `docs/macos-open-with-troubleshooting.md`）
+
 ## [0.24.0] — 2026-12-07
 
 界面现代化（Fluent 令牌化 QSS / 弹层圆角阴影 / Windows DWM）+ 配置文件

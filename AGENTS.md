@@ -149,6 +149,7 @@ ctest --output-on-failure
 - **[导出视觉规范对照（编辑器/HTML/PDF/DOCX）](docs/export-visual-spec.md)** — 四个面的逐项数值对照与判定（媒介差异 vs 漂移）；改任何导出样式前先在此定调
 - **[PDF 页眉页脚版式（Chromium 打印约束与两路对齐）](docs/pdf-header-footer-layout.md)** — 可打印区=纸−Qt边距 / 越界即幽灵文本 / 无逐页底部保留机制 ⇒ 轻量分页 + 版心模拟；**分页前测量几何**（视图宽=页盒内容宽、不包 `@media print`、滚动条压制、脚注浮动先于切块）与**表格预分页容量模型**（实测脚注区高、位移累加、余量 ≥20px）同文；改 `PdfExporter` 版式常量、`__paginateNativeHf` 或 `__prepaginateTables` 前必读
 - **[Mermaid SVG 渲染问题](docs/mermaid-svg-rendering.md)** — 负宽度 rect 报错 / 字体缩放 / 甘特图缩块 / `_sanitizeMermaidSvg` 设计规范
+- **[macOS「打开方式」列表与默认关联排查](docs/macos-open-with-troubleshooting.md)** — 顶部菜单与「其他…」过滤差异 / Gatekeeper 转位与隔离属性 / LSHandlerRank / 公证与 lsregister 修复
 - **[模态对话框 ESC 关闭机制](docs/modal-dialog-esc-handling.md)** — Qt QShortcut 拦截 Esc → Bridge 通知 → 分流处理
 - **[\<br\> 与软换行往返机制](docs/br-and-softbreak-roundtrip.md)** — BRMARKER/data-brk 标记 / 双 TipTap 节点 / toHtml/fromHtml 三层分离架构
 - **[Qt 转义兼容（6.8.2→6.10.2）](docs/qt-642-escaping-compat.md)** — 各版本 toMarkdown 转义差异 / 占位符保护范式 / 容器验证法

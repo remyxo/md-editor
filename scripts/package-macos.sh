@@ -36,10 +36,25 @@ PLBUDDY="/usr/libexec/PlistBuddy"
 # 非零退出时 pipefail + set -e 阻断打包
 "$PLBUDDY" -c "Print :CFBundleDocumentTypes:0:LSItemContentTypes" "$PLIST" | grep -q 'net\.daringfireball\.markdown' \
     || { echo "错误: Info.plist 缺少 Markdown 文档类型声明（应来自构建时模板 src/resources/macos/Info.plist.in）" >&2; exit 1; }
+plutil -lint "$PLIST"
 
-# 2. 重新 ad-hoc 签名（未公证，用户首次需「右键→打开」）
-codesign --force --deep --sign - "$APP" || { echo "错误: 重新签名失败" >&2; exit 1; }
-echo "签名完成"
+# 2. 签名（macOS 分发形态）：
+#    默认 ad-hoc（"-"，未公证，用户首次需「右键→打开」）；配置 CODESIGN_IDENTITY
+#    （Developer ID Application）时启用 Hardened Runtime + 安全时间戳，并可在
+#    第 4 步后用 NOTARY_PROFILE 提交 notarytool 公证——未公证/带隔离属性的 App
+#    会被 Gatekeeper 转位或在 Launch Services 标为不可信，导致 Finder「打开方式→
+#    其他…」列表不显示本应用（见 docs/macos-open-with-troubleshooting.md）。
+#    先清理构建目录可能残留的 quarantine xattr，避免本地打包把隔离属性封进包内
+CODESIGN_IDENTITY="${CODESIGN_IDENTITY:--}"
+xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
+if [ "$CODESIGN_IDENTITY" = "-" ]; then
+    codesign --force --deep --sign - "$APP" || { echo "错误: ad-hoc 签名失败" >&2; exit 1; }
+else
+    codesign --force --deep --options runtime --timestamp \
+        --sign "$CODESIGN_IDENTITY" "$APP" || { echo "错误: Developer ID 签名失败" >&2; exit 1; }
+fi
+codesign --verify --deep --strict --verbose=2 "$APP" || { echo "错误: 签名校验失败" >&2; exit 1; }
+echo "签名与校验完成（identity=$CODESIGN_IDENTITY）"
 
 # 3. 版本号从 CMakeLists.txt 读取
 VERSION="$(sed -n 's/.*project(md-editor VERSION \([0-9.]*\).*/\1/p' "$PROJECT_DIR/CMakeLists.txt")"
@@ -118,5 +133,14 @@ hdiutil convert "$RW_DMG" -format UDZO -o "$DMG" >/dev/null \
     || { echo "错误: UDZO 压缩转换失败" >&2; exit 1; }
 echo "UDZO 压缩完成"
 rm -rf "$STAGING" "$RW_DMG"
+
+# 5. 可选公证与票据装订（Developer ID 签名 + NOTARY_PROFILE 钥匙串配置名）：
+#    stapler 将公证票据写入 DMG，离线首次启动亦不被 Gatekeeper 转位
+if [ -n "${NOTARY_PROFILE:-}" ]; then
+    [ "$CODESIGN_IDENTITY" != "-" ] || { echo "错误: 公证要求先配置 CODESIGN_IDENTITY" >&2; exit 1; }
+    xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait
+    xcrun stapler staple "$DMG"
+    echo "公证与 stapling 完成"
+fi
 
 echo "已生成: $DMG"

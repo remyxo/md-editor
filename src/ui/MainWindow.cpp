@@ -195,10 +195,12 @@ void MainWindow::connectSignals()
     connect(Application::instance()->themeManager(), &ThemeManager::themeChanged,
             this, [this](const QString &theme) {
         m_toolBar->refreshThemeIcons(theme);
+        m_tabWidget->refreshThemeIcons(theme);
     });
 
     // === 菜单栏信号 ===
     connect(m_menuBar, &MenuBar::newFile, this, &MainWindow::onNewFile);
+    connect(m_tabWidget, &TabWidget::newTabRequested, this, &MainWindow::onNewFile);
     connect(m_menuBar, &MenuBar::openFolder, this, &MainWindow::onOpenFolder);
     connect(m_menuBar, &MenuBar::openFile, this, [this]() {
         QString path = QFileDialog::getOpenFileName(this, tr("打开文件"), "",
@@ -1198,6 +1200,7 @@ void MainWindow::onThemeSwitch(const QString &mode)
                          : mode;
     Application::instance()->themeManager()->switchTheme(actual);
     m_toolBar->refreshThemeIcons(actual);
+    m_tabWidget->refreshThemeIcons(actual);
     // 保存偏好模式（存的不是实际主题）
     auto settings = AppSettings::create();
     settings->setValue("appearance/theme", mode);

@@ -8,8 +8,9 @@
        推荐列表按 UTI 匹配，只声明扩展名会被灰掉；Typora/MacDown/Obsidian 同。
      - CFBundleTypeExtensions 保留作老系统（macOS 11- 无内建 md UTI）的扩展名兜底。
      - 不声明自定义 UTImportedTypeDeclarations（与系统 UTI 争抢扩展名，解析不稳定）。
-     - CFBundleTypeRole=Editor + LSHandlerRank=Owner：声明本应用为 md 默认处理者
-       （最终默认与否仍由用户「打开方式」决定）。
+     - CFBundleTypeRole=Editor + LSHandlerRank=Default：作为 Markdown 的常规编辑器注册。
+       不用 Owner——Markdown 是系统 CoreTypes 导出的 UTI 而非本应用私有格式，多编辑器
+       共存或被其他应用改默认后，Owner 声明易在 Launch Services 排序中被降级。
      - CFBundleTypeIconFile 引用 Contents/Resources/text-markdown.icns
        （src/CMakeLists.txt 打包）。 -->
 <plist version="1.0">
@@ -20,6 +21,8 @@
 	<string>APPL</string>
 
 	<key>CFBundleName</key>
+	<string>${MACOSX_BUNDLE_BUNDLE_NAME}</string>
+	<key>CFBundleDisplayName</key>
 	<string>${MACOSX_BUNDLE_BUNDLE_NAME}</string>
 	<key>CFBundleIdentifier</key>
 	<string>${MACOSX_BUNDLE_GUI_IDENTIFIER}</string>
@@ -51,6 +54,9 @@
 	<key>NSSupportsAutomaticGraphicsSwitching</key>
 	<true/>
 
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.productivity</string>
+
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -59,7 +65,7 @@
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>LSHandlerRank</key>
-			<string>Owner</string>
+			<string>Default</string>
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>net.daringfireball.markdown</string>

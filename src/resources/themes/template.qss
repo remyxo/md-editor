@@ -217,6 +217,15 @@ QTabBar::tab:hover:!selected {
     color: @tabTextHover@;
 }
 
+/* 末标签右侧「+」新建按钮：透明底防 QTabWidget QWidget 底色成块，颜色随主题令牌 */
+QToolButton#newTabButton {
+    background-color: transparent;
+    color: @tabTextSelected@;
+    margin: 0;
+    padding: 2px 4px;
+    min-width: 18px;
+}
+
 QStatusBar {
     background-color: @chrome@;
     border-top: 1px solid @divider@;
