@@ -19,6 +19,24 @@ var CodeAllowingMarks = TipTapCode && TipTapCode.extend({ excludes: '' });
 // 上游 state.init 对文档全部代码块同步 lowlight.highlight（56 块 ~440ms 阻塞加载），
 // 且 apply 无增量（代码块内每次击键全量重算所有块 → 打字卡顿）
 var CodeBlockLowlightWithNodeView = TipTapCodeBlockLowlight && TipTapCodeBlockLowlight.extend({
+    // TipTap 构建按键插件时会把 options 快照绑定进闭包；在每次触发 Tab/Shift+Tab
+    // 前把 editorApi._tabSize 写入该快照，使缩进宽度跟随设置面板实时变化。
+    addKeyboardShortcuts: function() {
+        var parent = this.parent ? this.parent() : {};
+        var opts = this.options;
+        var wrap = function(fn) {
+            return function(args) {
+                var ts = window.editorApi && window.editorApi._tabSize;
+                if (ts) opts.tabSize = ts;
+                return fn(args);
+            };
+        };
+        var out = {};
+        for (var k in parent) out[k] = parent[k];
+        if (parent.Tab) out.Tab = wrap(parent.Tab);
+        if (parent['Shift-Tab']) out['Shift-Tab'] = wrap(parent['Shift-Tab']);
+        return out;
+    },
     addNodeView: function() { return codeBlockNodeView; },
     addProseMirrorPlugins: function() {
         var parent = this.parent ? this.parent() : [];
@@ -1288,6 +1306,7 @@ window.editorApi = {
     // 未保存指示）
     _docVersion: 0,
     _loading: false,
+    _tabSize: 4,             // 代码块 Tab 缩进空格数（applySettings 同步）
     _mathEditing: false,
     isSourceMode: false,
     _sourceValue: null,
@@ -1714,7 +1733,11 @@ window.editorApi = {
             TipTapPlaceholder.configure({ placeholder: function() { return i18n('placeholder.empty'); } }),
         ];
         if (CodeBlockLowlightWithNodeView && window.lowlight)
-            exts.push(CodeBlockLowlightWithNodeView.configure({ lowlight: window.lowlight }));
+            exts.push(CodeBlockLowlightWithNodeView.configure({
+                lowlight: window.lowlight,
+                // 代码块内 Tab / Shift+Tab 以真实空格缩进/反缩进（上游默认 false 会移出焦点）
+                enableTabIndentation: true
+            }));
         if (TipTapMathematics)
             exts.push(TipTapMathematics);
         if (TipTapSubscript)
@@ -1839,15 +1862,16 @@ window.editorApi = {
                         .run();
                     return true;
                 },
-                // 连续空格保真：用户输入空格时，若前一字符已是空格（普通空格或
-                // NBSP），把本次空格替换为 NBSP（U+00A0）。如此连续空格在文档中
-                // 为「1 普通空格 + (N-1) 个 NBSP」，getHTML 序列化为 &nbsp; 实体，
-                // fromHtml 还原为字面 &nbsp;，跨编辑器可移植；普通单空格仍为
-                // 普通空格，源码可读。Qt toMarkdown 会折叠普通连续空格
-                // （Line1    text → Line1 text），不在此处理则往返丢空格。
+                // 连续空格保真：普通段落（HTML/Qt 会折叠连续空格）输入空格时，
+                // 若前一字符已是空格（普通空格或 NBSP），把本次空格替换为 NBSP
+                // （U+00A0），getHTML 序列化为 &nbsp;，fromHtml 还原为字面 &nbsp;。
+                // 代码块（spec.code）由 CSS white-space: pre 原生保留普通空格，
+                // 无需 NBSP——否则缩进/对齐空格会变成不可见 U+00A0，序列化时
+                // 变成字面 &nbsp; 写回源码。
                 handleTextInput: function(view, from, to, text) {
                     if (text !== ' ' || from <= 0 || from !== to) return false;
                     var doc = view.state.doc;
+                    if (doc.resolve(from).parent.type.spec.code) return false;
                     var prevChar = doc.textBetween(from - 1, from);
                     if (prevChar !== ' ' && prevChar !== '\u00A0') return false;
                     view.dispatch(view.state.tr.insertText('\u00A0', from, to));
@@ -3718,6 +3742,7 @@ window.editorApi = {
         }
         if (settings.tabSize !== undefined) {
             var ts = settings.tabSize;
+            this._tabSize = ts;
             document.documentElement.style.setProperty('--tab-size', ts);
             var sv = document.getElementById('source-view');
             if (sv) sv.style.tabSize = ts;

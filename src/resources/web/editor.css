@@ -80,6 +80,7 @@ body.dark .ProseMirror code {
     margin: 1em 0;
     line-height: 1.45;
     border: 1px solid #e8eaed;
+    tab-size: var(--tab-size, 4);
 }
 
 body.dark .ProseMirror pre {

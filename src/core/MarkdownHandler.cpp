@@ -496,7 +496,9 @@ static QString escapeHtmlAttr(const QString &s)
 // 反转义代码块 / 行内代码内容中的 HTML 实体。
 // 代码内容以占位符形式绕过了 QTextDocument::setHtml 的实体解码，需手动还原，
 // 否则保存到 .md 时会残留 &gt; / &lt; / &amp;（影响 Mermaid 源码 A-->B 等）。
-// 顺序：先解码其余命名实体，最后解码 &amp;，避免把 &amp;lt; 错误还原成 <。
+// &nbsp;（含数字实体）还原为普通空格：代码/源码中空白须为真实空格，不能残留
+// 字面 &nbsp; 实体。顺序：先解码其余命名实体，最后解码 &amp;，避免把 &amp;lt;
+// 或用户字面书写的 &amp;nbsp; 错误还原成 < 或空格。
 static QString unescapeHtmlEntities(const QString &s)
 {
     QString r = s;
@@ -505,6 +507,10 @@ static QString unescapeHtmlEntities(const QString &s)
     r.replace("&quot;", "\"");
     r.replace("&#39;", "'");
     r.replace("&apos;", "'");
+    r.replace("&nbsp;", " ");
+    r.replace("&#160;", " ");
+    r.replace("&#xA0;", " ");
+    r.replace("&#xa0;", " ");
     r.replace("&amp;", "&");
     return r;
 }
@@ -4914,6 +4920,9 @@ QString MarkdownHandler::fromHtml(const QString &html)
             if (lm.hasMatch()) lang = unescapeHtmlEntities(lm.captured(1));
             code.remove(stripTagRe);
             code = unescapeHtmlEntities(code);
+            // 粘贴或旧文档可能带入原始 U+00A0 字符：代码块内统一归一为普通空格，
+            // 避免不可见 NBSP 破坏源码缩进/对齐。
+            code.replace(QChar(0x00a0), QLatin1Char(' '));
             // 只剥离 HTML 包装在首尾产生的单个换行。不得 trimmed()：代码块
             // 首行缩进、行尾空白、首尾空行都是内容（Python/YAML 代码首行缩进
             // 极常见，trimmed 会直接毁掉缩进）。

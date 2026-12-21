@@ -4176,6 +4176,68 @@ private slots:
                  qPrintable("单 NBSP 不应被转义为 \\&nbsp;，实际: " + md1));
     }
 
+    void testCodeBlockNbspToRealSpaceRoundTrip()
+    {
+        // 代码块（<pre>）空白保真：TipTap innerHTML 会把 U+00A0 序列化为 &nbsp;。
+        // 若代码块内容把 &nbsp; 当字面实体写回 .md，会破坏编程代码的缩进/对齐。
+        // 代码块内实体 &nbsp;（含数字实体）与原始 U+00A0 字符均须还原为普通空格。
+        const QString tipTapHtml = QStringLiteral(
+            "<pre><code class=\"language-json\">{\n"
+            "  \"params\": {\n"
+            "   &nbsp;\"matchCase\": true,\n"
+            "   %1\"wholeWord\": false,\n"
+            "   &#160;&#xA0;\"indent\": 2\n"
+            "  }\n"
+            "}</code></pre>").arg(QChar(0x00a0));
+        const QString md = MarkdownHandler::fromHtml(tipTapHtml);
+        QVERIFY2(!md.contains("&nbsp;"),
+                 qPrintable("代码块内不得残留字面 &nbsp;，实际:\n" + md));
+        QVERIFY2(!md.contains(QChar(0x00a0)),
+                 qPrintable("代码块内不得残留原始 NBSP 字符，实际:\n" + md));
+        QVERIFY2(md.contains("    \"matchCase\": true,"),
+                 qPrintable("3 空格 + &nbsp; 应还原为 4 个普通空格，实际:\n" + md));
+        QVERIFY2(md.contains("    \"wholeWord\": false,"),
+                 qPrintable("3 空格 + U+00A0 应还原为 4 个普通空格，实际:\n" + md));
+        QVERIFY2(md.contains("     \"indent\": 2"),
+                 qPrintable("3 空格 + 2 个数字 NBSP 实体应还原为 5 个普通空格，实际:\n" + md));
+
+        // 用户在代码块中字面书写的 &nbsp;（toHtml 转义为 &amp;nbsp;）须原样保留，
+        // 不得误判为空白占位而吞成空格。
+        const QString src = QStringLiteral("```html\n<p>&nbsp;</p>\n```\n");
+        const QString back = MarkdownHandler::fromHtml(MarkdownHandler::toHtml(src));
+        QVERIFY2(back.contains("<p>&nbsp;</p>"),
+                 qPrintable("代码块内字面 &nbsp; 文本应原样保留，实际:\n" + back));
+
+        // 普通空格缩进的全链路往返：不丢缩进、不引入实体，且多轮往返字节级稳定
+        const QString py = QStringLiteral(
+            "```python\nif True:\n    x = 1\n        y = 2\n```");
+        const QString mixed = QStringLiteral(
+            "```cpp\n"
+            "void f() {\n"
+            "\n"
+            "\tint a = 1;   // 行尾对齐\n"
+            "    const char *s = \"&nbsp;\";\n"
+            "        return;\n"
+            "}\n"
+            "```");
+        for (const QString &srcMd : {py, mixed}) {
+            QString cur = srcMd;
+            for (int round = 0; round < 4; ++round) {
+                cur = MarkdownHandler::fromHtml(MarkdownHandler::toHtml(cur));
+                QVERIFY2(!cur.contains("&nbsp;") || cur.contains("\"&nbsp;\""),
+                         qPrintable(QString("第 %1 轮不得引入 &nbsp;，实际:\n%2")
+                                    .arg(round + 1).arg(cur)));
+                QVERIFY2(!cur.contains(QChar(0x00a0)),
+                         qPrintable(QString("第 %1 轮不得引入 NBSP，实际:\n%2")
+                                    .arg(round + 1).arg(cur)));
+                QCOMPARE(cur, srcMd);
+            }
+        }
+        QVERIFY2(MarkdownHandler::fromHtml(MarkdownHandler::toHtml(py))
+                     .contains("    x = 1\n        y = 2"),
+                 "Python 空格缩进往返应保持");
+    }
+
     void testCodeBlockAdjacentBlockMathRoundTrip()
     {
         // 源码块（含 $$ 块级公式演示）紧邻真实块级公式：
