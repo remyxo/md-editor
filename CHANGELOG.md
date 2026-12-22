@@ -2,6 +2,15 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/) 规范，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.24.3] — 2026-12-22
+
+### 修复
+- 源码模式下点击左侧大纲条目跳转错乱（标题可能落在中部/下部，Linux 上甚至滚出
+  视口）：`scrollToPos` 新增源码模式分支——按 ProseMirror 位置前的 heading 序号
+  映射到 MD 标题行（跳过代码块围栏内的 `#` 行），顶对齐滚动源码区，与 WYSIWYG
+  模式的 `block:'start'` 行为一致；不再对 keep-warm 隐藏的 WYSIWYG 编辑器
+  `scrollIntoView`（其盒体被负 margin 上移，算出的位置与源码文本无关）
+
 ## [0.24.2] — 2026-12-11
 
 ### 修复

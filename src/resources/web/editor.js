@@ -2699,21 +2699,52 @@ window.editorApi = {
         if (this._srcEntryHeadingIdx < 0) return;
         var sv = document.getElementById('source-view');
         if (!sv) return;
-        var idx = this._srcEntryHeadingIdx;
-        var lines = sv.value.split('\n');
-        var offset = 0, seen = 0, target = -1, inCode = false;
+        var target = this._srcFindHeadingLineOffset(sv.value, this._srcEntryHeadingIdx);
+        if (target >= 0) this._srcScrollToMatch(sv, { from: target });
+    },
+
+    // 按 heading 序号在 MD 文本中定位标题行的字符偏移（跳过代码块围栏内的
+    // 行，避免「``` 内的 # 注释」误判为标题）；未找到返回 -1。
+    // 进入源码模式定位（_scrollSourceToEntryHeading）与源码模式下大纲跳转
+    // （scrollToPos 源码分支）共用同一套「序号 → MD 行」映射。
+    _srcFindHeadingLineOffset: function(text, idx) {
+        var lines = text.split('\n');
+        var offset = 0, seen = 0, inCode = false;
         var fenceRe = /^\s*(?:```+|~~~+)/;
         for (var i = 0; i < lines.length; i++) {
             var line = lines[i];
             if (fenceRe.test(line)) {
                 inCode = !inCode;
             } else if (!inCode && /^#{1,6}\s/.test(line)) {
-                if (seen === idx) { target = offset; break; }
+                if (seen === idx) return offset;
                 seen++;
             }
             offset += line.length + 1;
         }
-        if (target >= 0) this._srcScrollToMatch(sv, { from: target });
+        return -1;
+    },
+
+    // 源码模式滚动：把字符偏移所在行顶对齐到视口（上留 2 行余量，避免标题
+    // 贴顶）。与 _srcScrollToMatch 的「近边缘才滚 + 垂直居中」语义不同——
+    // 那是搜索导航语义；大纲跳转要求与 WYSIWYG scrollIntoView block:'start'
+    // 一致的顶对齐。测量沿用 _srcScrollToMatch 的隐藏 textarea 复刻排版
+    // （一次 scrollHeight 读出行数，与文档总行数无关）。
+    _srcScrollToTop: function(sv, offset) {
+        var m = this._srcEnsureMeasureTa();
+        var lineH = 28.8;
+        try {
+            var lh = parseFloat(window.getComputedStyle(sv).lineHeight);
+            if (lh > 0) lineH = lh;
+        } catch (e) { /* 兜底 */ }
+        var y;
+        if (m) {
+            var rows = this._srcLinesOf(m, sv.value, offset + 1);
+            y = sv.getBoundingClientRect().top + window.scrollY +
+                m.padTop + rows * lineH;
+        } else {
+            y = sv.getBoundingClientRect().top + window.scrollY;
+        }
+        window.scrollTo(0, Math.max(0, y - 2 * lineH));
     },
 
     // 退出源码模式（C++ 侧传入已转换好的 HTML）
@@ -2851,6 +2882,24 @@ window.editorApi = {
     },
     scrollToPos: function(pos) {
         if (!this.editor) return;
+        // 源码模式：WYSIWYG 编辑器已被 keep-warm 隐藏（visibility:hidden +
+        // 负 margin 抵消占位），对隐藏节点 scrollIntoView 会按被上移的盒体
+        // 位置滚动页面——算出的位置与源码文本毫无对应关系（大纲点击在源码
+        // 模式下乱跳、甚至滚出视口的根因）。改按 pos 之前的 heading 序号
+        // 映射到 MD 标题行（跳过代码块围栏行），顶对齐滚动源码区，与
+        // WYSIWYG 的 block:'start' 行为一致。
+        if (this.isSourceMode) {
+            var idx = 0;
+            this.editor.state.doc.descendants(function(node, start) {
+                if (node.type.name === 'heading' && start <= pos) idx++;
+            });
+            if (idx === 0) return;   // pos 在首个标题之前：无对应标题行可跳
+            var sv = document.getElementById('source-view');
+            if (!sv) return;
+            var target = this._srcFindHeadingLineOffset(sv.value, idx - 1);
+            if (target >= 0) this._srcScrollToTop(sv, target);
+            return;
+        }
         var target = Math.min(pos + 1, this.editor.state.doc.content.size);
         // 先移动光标到该标题内部（标题节点位置 pos，内容从 pos+1 起）：光标变化
         // 触发 onSelectionUpdate → cursorChanged → C++ 大纲高亮随之跟随。
